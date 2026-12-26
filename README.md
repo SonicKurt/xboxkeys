@@ -1,37 +1,188 @@
-# xboxkeys
+<p align="center">
+  <img src="src-tauri/icons/128x128@2x.png" width="112" alt="" />
+</p>
 
-Turns one keyboard and mouse into up to four virtual Xbox controllers on Windows 10 and 11 (64-bit).
+<h1 align="center">xboxkeys</h1>
 
-- A tab for each player, with a button layout like the pad settings of RPCS3
-- Profiles that you can create, rename, duplicate and delete, and use for any player
-- Mapped keys act only as controller buttons. All other keys work normally.
-- Mouse buttons, the wheel and mouse movement can be mapped too
-- Runs in the system tray, and can be controlled from a script
+<p align="center">Play with one keyboard and mouse as up to four Xbox controllers on Windows.</p>
+
+> [!WARNING]
+> **Use xboxkeys at your own risk.** It installs a driver, reads your keyboard and mouse, and acts as a game
+> controller. There is no warranty and [no support](#no-support). Nobody but you is responsible for what happens to your
+> computer, your data or your game accounts. Read [Risks](#risks) before you install it.
+
+xboxkeys makes virtual Xbox 360 controllers, and presses their buttons when you press keys. Games see normal
+controllers, so this also works for games that support only controllers, and for local multiplayer on one keyboard.
+
+## Contents
+
+- [Features](#features)
+- [Risks](#risks)
+- [No support](#no-support)
+- [Requirements](#requirements)
+- [Install](#install)
+- [Set up your keys](#set-up-your-keys)
+- [Settings](#settings)
+- [Use it from a script](#use-it-from-a-script)
+- [Problems and solutions](#problems-and-solutions)
+- [Privacy](#privacy)
+- [Uninstall](#uninstall)
+- [Development](#development)
+- [Credits and licenses](#credits-and-licenses)
+
+## Features
+
+- **Up to four players**, with a tab for each one.
+- **A controller layout** like the pad settings of the RPCS3 emulator. Click a button, press a key, done. A drawing of
+  the controller shows live what each one does.
+- **Profiles** that you can create, rename, duplicate and delete, and use for any player.
+- **Key blocking.** A mapped key acts only as a controller button, and the game does not also see the key. All other
+  keys work normally. You can turn this off.
+- **Mouse support.** Map the mouse buttons and the wheel, or let mouse movement control a stick.
+- **Fine tuning** of stick range, trigger range, mouse sensitivity and deadzone. A limiter key pushes the sticks only
+  part of the way, for example to walk.
+- **System tray.** The app can start with Windows, open without a window, and keep running when you close it.
+- **Command line options** to turn the controllers on and off from AutoHotkey, a shortcut or a batch file.
+- **Driver included.** Install and uninstall it on the settings page, without internet.
+
+## Risks
+
+xboxkeys is provided "as is", without warranty of any kind. You decide whether to use it, and you accept the
+consequences. In particular:
+
+- **Your game account.** Some online games and anti-cheat systems do not allow virtual controllers or programs that
+  change input. Using xboxkeys with them may get you kicked or banned. Check the rules of the game first. When in
+  doubt, do not use it online.
+- **The driver.** xboxkeys needs ViGEmBus, a driver made by someone else. Its developer retired it in November 2023, so
+  it gets **no more fixes, not even for security problems**, and a future version of Windows may stop it from working.
+  Drivers run with full access to Windows, and a faulty one can crash the computer.
+- **Blocked keys.** While the controllers are on, mapped keys do not reach other programs. Remember
+  <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd>: it turns the controllers off from anywhere.
+- **No signature.** The xboxkeys installer has no code signing certificate, so Windows cannot tell you who made it. Get
+  it only from the [Releases page](https://github.com/SonicKurt/xboxkeys/releases).
+- **An early version.** Expect mistakes. Save your work before you try it, and consider making a
+  [restore point](https://support.microsoft.com/windows/system-protection-e9126e6e-fa64-4f5f-874d-9db90e57645a)
+  before you install the driver.
+
+If you do not accept these risks, do not install xboxkeys.
+
+## No support
+
+You are on your own with this app. There is no help with installing it, setting it up, or making it work with a game,
+and there are no promises about fixes, new features or updates. Please do not ask for help in an issue, by email or
+anywhere else. Such requests are closed or stay unanswered.
+
+[Problems and solutions](#problems-and-solutions) is all the help there is.
+
+## Requirements
+
+- Windows 10 or 11, 64-bit, on an Intel or AMD processor
+- Administrator rights, only to install or uninstall the driver
+- Microsoft Edge WebView2, which is part of Windows 11 and most Windows 10 computers. The installer downloads it if it
+  is missing.
 
 ## Install
 
-1. Run `xboxkeys_<version>_x64-setup.exe`. It is not signed, so Windows may warn about it.
-2. Open **Settings** and click **Install driver**. This downloads
-   [ViGEmBus 1.22.0](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0), checks it, and installs it.
-3. Choose the keys for each player, and click **Start**.
+1. Download `xboxkeys_<version>_x64-setup.exe` from the [Releases page](https://github.com/SonicKurt/xboxkeys/releases), and run it.
+2. Windows may show "Windows protected your PC", because the installer is not signed. If you accept that, choose
+   **More info**, and then **Run anyway**.
+3. Open xboxkeys, go to **Settings**, and click **Install driver**. Windows asks for permission.
+4. When the driver says **Ready**, go to **Players**, choose your keys, and click **Start**.
 
-`Ctrl+Shift+F12` stops the controllers from anywhere.
+To see whether it works, press <kbd>Win</kbd>+<kbd>R</kbd>, type `joy.cpl`, and press <kbd>Enter</kbd>. The list has
+one controller for each enabled player.
 
-Uninstalling xboxkeys leaves the driver in place. To remove it too, uninstall it in **Settings** first.
+<details>
+<summary>Check the driver yourself</summary>
 
-## Command line
+The driver installer is the unchanged file from the
+[ViGEmBus 1.22.0 release](https://github.com/nefarius/ViGEmBus/releases/tag/v1.22.0). xboxkeys compares its checksum
+each time before it runs it. To compare it yourself, run this in PowerShell:
 
-| Option    | What it does                                      |
-| --------- | ------------------------------------------------- |
-| `--tray`  | Opens in the system tray, without a window        |
-| `--start` | Turns the controllers on, without a window        |
+```powershell
+Get-FileHash "$env:LocalAppData\xboxkeys\driver\ViGEmBus_1.22.0_x64_x86_arm64.exe"
+```
+
+The result must be:
+
+```text
+89220A7865076B342892F98865F3499FB7C4CFD673159E89D352C360FD014C6A
+```
+
+</details>
+
+## Set up your keys
+
+1. On the **Players** page, choose a player and turn on **Enabled**.
+2. Choose a profile, or create one.
+3. Click a controller button. Press the key or mouse button for it within five seconds.
+4. Repeat this for the other buttons. Everything is saved automatically, also while the controllers are on.
+
+| To do this                           | Do this                                         |
+| ------------------------------------ | ----------------------------------------------- |
+| Cancel                               | Press <kbd>Esc</kbd>                            |
+| Add a second key for the same button | <kbd>Shift</kbd>+click the button               |
+| Clear a button                       | Right-click it                                  |
+| Move a stick with the mouse          | Choose the stick under **Mouse movement**       |
+| Go back to ready-made keys           | **Restore defaults**, then choose one of the two |
+
+<kbd>Esc</kbd> cancels, so it cannot be mapped.
+
+If two enabled players use the same key, a warning sign shows it. This is allowed, and one press then works for both.
+
+### Ready-made keys
+
+New installations have the first set for Player 1 and the second set for Player 2. The profiles of Players 3 and 4
+start empty. Only Player 1 is enabled at first.
+
+| Controller     | WASD keys                                       | Arrows and numpad                                                   |
+| -------------- | ----------------------------------------------- | ------------------------------------------------------------------- |
+| Left stick     | <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> | Arrow keys                                                      |
+| Right stick    | <kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> | Numpad <kbd>8</kbd> <kbd>4</kbd> <kbd>5</kbd> <kbd>6</kbd>      |
+| D-pad          | <kbd>T</kbd> <kbd>F</kbd> <kbd>G</kbd> <kbd>H</kbd> | <kbd>Home</kbd> <kbd>Delete</kbd> <kbd>End</kbd> <kbd>Page Down</kbd> |
+| A / B          | <kbd>Space</kbd> / <kbd>C</kbd>                 | Numpad <kbd>0</kbd> / <kbd>.</kbd>                                  |
+| X / Y          | <kbd>Q</kbd> / <kbd>E</kbd>                     | Numpad <kbd>1</kbd> / <kbd>2</kbd>                                  |
+| LB / RB        | <kbd>1</kbd> / <kbd>2</kbd>                     | Numpad <kbd>7</kbd> / <kbd>9</kbd>                                  |
+| LT / RT        | Left <kbd>Shift</kbd> / <kbd>R</kbd>            | Numpad <kbd>3</kbd> / <kbd>Enter</kbd>                              |
+| LS / RS press  | <kbd>Z</kbd> / <kbd>X</kbd>                     | Numpad <kbd>/</kbd> / <kbd>*</kbd>                                  |
+| Back / Start   | <kbd>3</kbd> / <kbd>4</kbd>                     | Numpad <kbd>-</kbd> / <kbd>+</kbd>                                  |
+
+Directions are in the order up, left, down, right. The names are for a US keyboard. On other keyboards, the keys in the
+same places work, and the app shows their names.
+
+## Settings
+
+| Setting                                 | At first | What it does                                                                                     |
+| --------------------------------------- | -------- | ------------------------------------------------------------------------------------------------ |
+| **Controller driver**                   |          | Installs, uninstalls and checks ViGEmBus                                                         |
+| **Start with Windows**                  | Off      | Opens xboxkeys when you sign in. The controllers stay off until you start them.                  |
+| **Open in the system tray**             | Off      | Opens without a window                                                                           |
+| **Keep running when I close the window** | On       | The app stays in the tray, and the controllers stay on                                           |
+| **Block mapped keys**                   | On       | Mapped keys act only as controller buttons. It never blocks keys while the xboxkeys window is active. |
+| **Theme**                               | Windows  | Light, dark, or the same as Windows                                                              |
+
+Click the tray icon to open the window. Right-click it to start or stop the controllers, or to quit.
+
+## Use it from a script
+
+Start `xboxkeys.exe` with one of these options:
+
+| Option    | What it does                                       |
+| --------- | -------------------------------------------------- |
+| `--tray`  | Opens in the system tray, without a window         |
+| `--start` | Turns the controllers on, without a window         |
 | `--stop`  | Turns the controllers off, and leaves the app open |
-| `--quit`  | Turns the controllers off and closes the app      |
+| `--quit`  | Turns the controllers off and closes the app       |
 
-These also work when the app is already open: the running copy does what the option says. If `--start` fails,
-for example because the driver is missing, the window opens and shows why.
+If xboxkeys is already open, the running copy does what the option says. `--start` uses the players and profiles that
+you chose in the app. If it fails, for example because the driver is missing, the window opens and shows why.
 
-An AutoHotkey v2 script that turns the controllers on for one game:
+The settings page has these commands with the full path, ready to copy. Normally that is
+`%LocalAppData%\xboxkeys\xboxkeys.exe`.
+
+### Example for AutoHotkey
+
+This AutoHotkey v2 script turns the controllers on, starts a game, and turns them off when the game closes:
 
 ```ahk
 #Requires AutoHotkey v2.0
@@ -50,43 +201,128 @@ RunWait('"' game '"')
 Run('"' app '" --stop')
 ```
 
-## Limits
+If the game has a launcher that closes early, the script turns the controllers off too soon. Wait for the game itself
+instead, for example with `WinWait` and `WinWaitClose`.
 
-- Many keyboards report only a few keys at the same time. Four players on one keyboard reach that quickly.
-- Windows shows games at most four controllers. Real Xbox controllers count too.
-- If a game runs as administrator, xboxkeys must do so too, or Windows hides the keys from it.
-- ViGEmBus gets no more updates since November 2023.
+## Problems and solutions
+
+This list is for you to solve problems yourself. There is [no support](#no-support) beyond it.
+
+**My keys do not work any more.**
+The controllers are on, and those keys are mapped. Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd>.
+
+**The driver is not responding.**
+Restart Windows. If that does not help, uninstall the driver in **Settings** and install it again.
+
+**The game does not see a controller.**
+Click **Start** before you open the game, because many games look for controllers only once. Check with `joy.cpl`
+whether Windows lists it.
+
+**The controller works in Windows, but my keys do nothing in the game.**
+The game may run as administrator. Windows then hides its input from normal programs. Run xboxkeys as administrator
+too.
+
+**Some keys do not work when several are held.**
+Many keyboards can report only a few keys at the same time, and four players reach that quickly. Try keys that are
+further apart, or a keyboard with "n-key rollover".
+
+**The game sees fewer than four controllers, or the players are mixed up.**
+Windows shows games at most four Xbox controllers, and real ones count too. Unplug them, then stop and start. The
+**Players** page shows which controller each player is.
+
+**Small mouse movements do nothing.**
+Raise **Deadzone** under **Mouse movement**. Many games ignore small movements of a stick.
+
+**My antivirus program warns about xboxkeys.**
+The app reads the keyboard for the whole system and comes with a driver installer. Security programs look for exactly
+that. The full source code is here, so you can check it or build the app yourself. Do not turn off your antivirus
+program for an app that you do not trust.
+
+## Privacy
+
+- While the controllers are on, or while you choose a key, xboxkeys sees all keys and mouse buttons. That is how it
+  works. It never stores or sends them.
+- The app does not collect data and does not connect to the internet.
+- Your profiles and settings are in `%AppData%\dev.xboxkeys.desktop`.
+
+## Uninstall
+
+1. To remove the driver too, open **Settings** in xboxkeys and click **Uninstall driver**. Do this first, because
+   uninstalling the app leaves the driver in place. Other apps, such as DS4Windows, may need the same driver.
+2. Uninstall xboxkeys in the settings of Windows, under **Apps**.
+
+If the app is already gone, uninstall **ViGEm Bus Driver** in the same list.
 
 ## Development
 
-The app itself runs only on Windows. The installer can be built on a Mac:
+xboxkeys uses [Tauri 2](https://tauri.app), Rust, [Vue 3](https://vuejs.org), Vue Router, Tailwind CSS and
+[shadcn-vue](https://www.shadcn-vue.com). The app runs only on Windows, but its installer can be built on a Mac.
+
+### Build on a Mac
 
 ```sh
-brew install makensis llvm lld && cargo install --locked cargo-xwin   # once
+brew install makensis llvm lld
+cargo install --locked cargo-xwin
+rustup target add x86_64-pc-windows-msvc
+
+git clone https://github.com/SonicKurt/xboxkeys.git
+cd xboxkeys
 pnpm install
-pnpm build:win    # src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/
+pnpm build:win
 ```
 
-| Command          | What it does                                     |
-| ---------------- | ------------------------------------------------ |
-| `pnpm typecheck` | Checks the interface                             |
-| `pnpm test:rust` | Tests the logic that does not need Windows       |
-| `pnpm check:win` | Checks all Rust code for Windows                 |
-| `pnpm icon`      | Makes every icon size from the drawings          |
+The installer is then in `src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/`.
 
-- `src/`: the interface, in Vue with shadcn-vue
-- `src-tauri/crates/core`: profiles, key blocking rules, and the step from keys to controller state
-- `src-tauri/crates/win`: keyboard and mouse hooks, the virtual controllers, and the driver
-- `src-tauri/src`: window, tray, command line, and the commands for the interface
+### Build on Windows
 
-## Test on Windows
+Install the [requirements of Tauri](https://tauri.app/start/prerequisites/), Node.js and pnpm. Then:
 
-1. Install the driver in **Settings**. The badge says **Ready**.
+```sh
+pnpm install
+pnpm tauri dev      # run it while you change it
+pnpm tauri build    # make the installer
+```
+
+### Checks
+
+| Command          | What it does                                        |
+| ---------------- | --------------------------------------------------- |
+| `pnpm typecheck` | Checks the interface                                |
+| `pnpm test:rust` | Tests the logic that does not need Windows          |
+| `pnpm check:win` | Checks all Rust code for Windows, on a Mac          |
+| `pnpm icon`      | Makes every icon size from the drawings             |
+
+### Where things are
+
+| Folder                  | What is in it                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------- |
+| `src/`                  | The interface                                                                   |
+| `src-tauri/src/`        | Window, tray, command line, and the commands for the interface                  |
+| `src-tauri/crates/core` | Profiles, the rules for blocking keys, and the step from keys to controller state |
+| `src-tauri/crates/win`  | Keyboard and mouse hooks, virtual controllers, and the driver                   |
+| `src-tauri/driver/`     | The ViGEmBus installer, its checksum and its license                            |
+
+### Test before a release
+
+The automatic checks do not cover the hooks, the driver or the tray. Test these on a Windows computer:
+
+1. Install the driver in **Settings**. It says **Ready**.
 2. Enable four players and click **Start**. `joy.cpl` lists four controllers.
 3. Type in Notepad. Mapped keys do nothing there, and other keys work. Turn **Block keys** off, and all keys type.
-4. Press `Ctrl+Shift+F12`. The controllers disappear.
+4. Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd>. The controllers disappear.
 5. Set mouse movement to the right stick, start, and move the mouse. The drawing follows.
 6. Close the window. The tray icon stays, and the controllers stay on.
 7. Run each command line option, with the app open and with it closed.
 8. Turn on **Start with Windows** and **Open in the system tray**, and sign in again.
-9. Uninstall the driver in **Settings**. The badge says **Not installed**.
+9. Uninstall the driver in **Settings**. It says **Not installed**.
+
+## Credits and licenses
+
+- [ViGEmBus](https://github.com/nefarius/ViGEmBus) by Nefarius Software Solutions e.U. makes the virtual controllers.
+  Its unchanged installer comes with xboxkeys under the
+  [BSD 3-Clause license](src-tauri/driver/ViGEmBus-LICENSE.txt).
+- [vigem-client](https://github.com/CasualX/vigem-client) connects the app to the driver, under the MIT license.
+- The layout of the players page is inspired by [RPCS3](https://rpcs3.net).
+
+xboxkeys is an independent project. It is not made, supported or approved by Microsoft, Nefarius Software Solutions or
+the RPCS3 team. Xbox and Windows are trademarks of Microsoft.
