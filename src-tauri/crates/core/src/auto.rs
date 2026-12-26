@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use crate::platform::{Game, Platform, Running};
+use crate::platform::{Game, Platform, Process, Running};
 
 /// Some games close and open again while they start.
 const CLOSED_AFTER: Duration = Duration::from_secs(3);
@@ -33,13 +33,42 @@ impl Seen {
     }
 }
 
+#[derive(Debug)]
+struct LeftAlone {
+    game: Game,
+    /// What Windows listed for it at the last look. Steam says nothing about processes.
+    processes: Vec<Process>,
+}
+
+impl LeftAlone {
+    fn new(game: Game, running: &Running) -> Self {
+        Self {
+            game,
+            processes: running.processes(game).to_vec(),
+        }
+    }
+
+    /// Whether this is still the same opening of the game. It may be opened again so fast that
+    /// no look finds it closed, or while its last process is still closing.
+    fn is_still_open(&self, running: &Running) -> bool {
+        let now = running.processes(self.game);
+        let was_open = |id| self.processes.iter().any(|it| it.id == id);
+        let is_open = |id| now.iter().any(|it| it.id == id);
+        // A process that the game opened itself, such as a helper, belongs to the same opening.
+        let is_opened_again = now
+            .iter()
+            .any(|it| !was_open(it.id) && !was_open(it.parent) && !is_open(it.parent));
+        running.games().any(|game| game == self.game) && !is_opened_again
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct Auto {
     /// The game that the controllers were turned on for.
     active: Option<Seen>,
     /// Games that must not turn the controllers on until they are opened again: the person
     /// stopped the controllers, already had them on, or they could not start.
-    left_alone: Vec<Seen>,
+    left_alone: Vec<LeftAlone>,
 }
 
 impl Auto {
@@ -50,12 +79,10 @@ impl Auto {
         running: &Running,
         controllers: Controllers,
     ) -> Option<Action> {
-        for seen in &mut self.left_alone {
-            if running.games().any(|game| game == seen.game) {
-                seen.last = now;
-            }
+        self.left_alone.retain(|it| it.is_still_open(running));
+        for it in &mut self.left_alone {
+            *it = LeftAlone::new(it.game, running);
         }
-        self.left_alone.retain(|seen| !seen.is_closed(now));
 
         if let Some(active) = &mut self.active {
             let platform = active.game.platform();
@@ -69,14 +96,13 @@ impl Auto {
                 }
                 return None;
             }
-            // It may be between closing and opening again, and then it is not in `running`.
-            self.left_alone.extend(self.active.take());
-            self.leave_alone(now, running);
+            self.active = None;
+            self.leave_alone(running);
             return None;
         }
 
         if controllers != Controllers::Off {
-            self.leave_alone(now, running);
+            self.leave_alone(running);
             return None;
         }
         let game = running.games().find(|game| !self.is_left_alone(*game))?;
@@ -85,13 +111,13 @@ impl Auto {
     }
 
     fn is_left_alone(&self, game: Game) -> bool {
-        self.left_alone.iter().any(|seen| seen.game == game)
+        self.left_alone.iter().any(|it| it.game == game)
     }
 
-    fn leave_alone(&mut self, now: Instant, running: &Running) {
+    fn leave_alone(&mut self, running: &Running) {
         for game in running.games() {
             if !self.is_left_alone(game) {
-                self.left_alone.push(Seen { game, last: now });
+                self.left_alone.push(LeftAlone::new(game, running));
             }
         }
     }
@@ -102,6 +128,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+    use crate::platform::RunningProgram;
 
     const XEMU: Uuid = Uuid::from_u128(1);
     const PCSX2: Uuid = Uuid::from_u128(2);
@@ -118,8 +145,24 @@ mod tests {
     }
 
     fn programs(ids: &[Uuid]) -> Running {
+        let programs = ids.iter().map(|id| RunningProgram {
+            id: *id,
+            processes: vec![Process { id: 10, parent: 1 }],
+        });
         Running {
-            programs: ids.to_vec(),
+            programs: programs.collect(),
+            ..nothing()
+        }
+    }
+
+    /// Xemu with these processes, each with the one that opened it.
+    fn xemu(processes: &[(u32, u32)]) -> Running {
+        let processes = processes.iter().map(|&(id, parent)| Process { id, parent });
+        Running {
+            programs: vec![RunningProgram {
+                id: XEMU,
+                processes: processes.collect(),
+            }],
             ..nothing()
         }
     }
@@ -208,24 +251,59 @@ mod tests {
     fn stopping_lasts_until_the_game_closes() {
         let mut desk = Desk::new();
         desk.run(steam(1), 5);
-        desk.controllers = Controllers::Off;
-        assert_eq!(desk.run(steam(1), 60), Controllers::Off);
-        // This is only the launcher of the same game.
-        assert_eq!(desk.run(nothing(), 2), Controllers::Off);
-        assert_eq!(desk.run(steam(1), 60), Controllers::Off);
-
-        assert_eq!(desk.run(nothing(), 4), Controllers::Off);
-        assert_eq!(desk.run(steam(1), 1), FOR_STEAM);
+        for seconds_closed in [1, 2, 10] {
+            desk.controllers = Controllers::Off;
+            assert_eq!(desk.run(steam(1), 60), Controllers::Off);
+            assert_eq!(desk.run(nothing(), seconds_closed), Controllers::Off);
+            assert_eq!(desk.run(steam(1), 5), FOR_STEAM);
+        }
     }
 
     #[test]
-    fn stopping_while_the_game_opens_again_counts_too() {
+    fn stopping_after_the_game_closed_does_not_count_for_the_next_time() {
         let mut desk = Desk::new();
         desk.run(steam(1), 5);
         desk.run(nothing(), 1);
         desk.controllers = Controllers::Off;
-        desk.run(nothing(), 1);
-        assert_eq!(desk.run(steam(1), 10), Controllers::Off);
+        assert_eq!(desk.run(nothing(), 1), Controllers::Off);
+        assert_eq!(desk.run(steam(1), 1), FOR_STEAM);
+    }
+
+    #[test]
+    fn a_program_that_opens_again_unnoticed_turns_the_controllers_on() {
+        // The second time, the last process is still closing.
+        for again in [xemu(&[(20, 1)]), xemu(&[(10, 1), (20, 1)])] {
+            let mut desk = Desk::new();
+            desk.run(xemu(&[(10, 1)]), 5);
+            desk.controllers = Controllers::Off;
+            assert_eq!(desk.run(xemu(&[(10, 1)]), 60), Controllers::Off);
+            assert_eq!(desk.run(again.clone(), 1), FOR_XEMU);
+
+            desk.controllers = Controllers::Off;
+            assert_eq!(desk.run(again, 60), Controllers::Off);
+        }
+    }
+
+    #[test]
+    fn processes_that_a_program_opens_itself_change_nothing() {
+        let mut desk = Desk::new();
+        desk.run(xemu(&[(10, 1)]), 5);
+        desk.controllers = Controllers::Off;
+        for same in [
+            xemu(&[(10, 1)]),
+            // The list has no fixed order.
+            xemu(&[(12, 11), (11, 10), (10, 1)]),
+            xemu(&[(13, 10), (10, 1)]),
+            // It replaces itself, for example to use new settings.
+            xemu(&[(14, 10)]),
+            // Only a helper is left while it closes.
+            xemu(&[(15, 14), (14, 10)]),
+            xemu(&[(15, 14)]),
+            nothing(),
+        ] {
+            assert_eq!(desk.run(same, 1), Controllers::Off);
+        }
+        assert_eq!(desk.run(xemu(&[(20, 1)]), 1), FOR_XEMU);
     }
 
     #[test]

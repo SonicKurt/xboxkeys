@@ -371,7 +371,8 @@ The automatic checks do not cover the hooks, the driver or the tray. Test these 
 9. Under **Platforms**, add an emulator from the list, and a custom platform with **Choose file**. Close the window.
    Open each program, and `joy.cpl` lists the controllers. Close it, and they disappear after a few seconds.
 10. Turn on **Steam** and open a game. The page shows its name, and the controllers work. Press
-    <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd>, and they stay off until you open the game again.
+    <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd>, and they stay off until you open the game again. Do the same with
+    an emulator. Close it and open it again as fast as you can, and the controllers are back.
 11. Switch that game off in the list and open it. The keyboard works normally.
 12. Install the new version over the last one. The profiles and settings are still there.
 13. Uninstall the driver in **Settings**. It says **Not installed**.

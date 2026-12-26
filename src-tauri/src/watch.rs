@@ -21,8 +21,8 @@ pub fn start(app: AppHandle) {
             thread::sleep(LOOK_EVERY);
             let platforms = state.store().library().settings.platforms.clone();
             let has_programs = platforms.programs.iter().any(|it| it.settings.enabled);
-            let (steam, programs) = detector.look(platforms.steam.enabled, has_programs);
-            let running = platforms.find_running(steam, programs);
+            let (steam, processes) = detector.look(platforms.steam.enabled, has_programs);
+            let running = platforms.find_running(steam, processes);
             if state.set_running(&running) {
                 let _ = app.emit("running", &running);
             }

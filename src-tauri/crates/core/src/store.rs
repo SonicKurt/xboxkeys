@@ -1,6 +1,6 @@
 //! Profiles and settings on disk.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::PLAYERS;
-use crate::platform::{Platform, Running, SteamId};
+use crate::platform::{Platform, Processes, Running, RunningProgram, SteamId};
 use crate::profile::{Bindings, Preset, Profile};
 
 const LONGEST_NAME: usize = 40;
@@ -134,17 +134,23 @@ impl Platforms {
         }
     }
 
-    /// Finds what runs on the platforms that are turned on. `programs` has the file names of all
-    /// running programs in lowercase.
-    pub fn find_running(&self, steam: Option<SteamId>, programs: &HashSet<String>) -> Running {
-        let runs = |platform: &&ProgramPlatform| {
-            let mut names = platform.programs.iter();
-            platform.settings.enabled && names.any(|name| programs.contains(&name.to_lowercase()))
+    /// Finds what runs on the platforms that are turned on.
+    pub fn find_running(&self, steam: Option<SteamId>, processes: &Processes) -> Running {
+        let find = |platform: &ProgramPlatform| {
+            let names = platform.programs.iter();
+            let processes = names.filter_map(|name| processes.get(&name.to_lowercase()));
+            RunningProgram {
+                id: platform.id,
+                processes: processes.flatten().copied().collect(),
+            }
         };
-        let programs = self.programs.iter().filter(runs);
+        let enabled = self.programs.iter().filter(|it| it.settings.enabled);
         Running {
             steam: steam.filter(|_| self.steam.enabled),
-            programs: programs.map(|platform| platform.id).collect(),
+            programs: enabled
+                .map(find)
+                .filter(|program| !program.processes.is_empty())
+                .collect(),
         }
     }
 
@@ -599,6 +605,7 @@ fn write_json(path: &Path, value: &impl Serialize) -> Result<()> {
 mod tests {
     use super::*;
     use crate::input::Input;
+    use crate::platform::Process;
     use crate::profile::Control;
 
     fn open(folder: &tempfile::TempDir) -> Store {
@@ -833,10 +840,14 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let mut store = open(&folder);
         let xemu = store.library().settings.platforms.programs[0].id;
-        let programs = HashSet::from(["explorer.exe".to_owned(), "xemu.exe".to_owned()]);
+        let process = |id| Process { id, parent: 1 };
+        let processes = Processes::from([
+            ("explorer.exe".to_owned(), vec![process(10)]),
+            ("xemu.exe".to_owned(), vec![process(20), process(21)]),
+        ]);
         let find = |store: &Store| {
             let platforms = &store.library().settings.platforms;
-            platforms.find_running(Some(730), &programs)
+            platforms.find_running(Some(730), &processes)
         };
         assert_eq!(find(&store), Running::default());
 
@@ -855,7 +866,10 @@ mod tests {
             .unwrap();
         let running = Running {
             steam: Some(730),
-            programs: vec![xemu],
+            programs: vec![RunningProgram {
+                id: xemu,
+                processes: vec![process(20), process(21)],
+            }],
         };
         assert_eq!(find(&store), running);
 
