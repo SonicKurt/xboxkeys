@@ -4,11 +4,11 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Manager, State};
 use xboxkeys_core::input::Input;
 use xboxkeys_core::profile::{Bindings, Preset, Profile};
 use xboxkeys_core::store::{Library, Options, Player, Store, StoreError};
-use xboxkeys_win::driver::{self, DriverStatus, Outcome, Step};
+use xboxkeys_win::driver::{self, DriverStatus, Outcome};
 use xboxkeys_win::{Status, startup};
 
 use crate::app::App;
@@ -25,9 +25,9 @@ fn text(error: impl std::fmt::Display) -> String {
 /// Runs something slow without holding up the other commands.
 async fn in_background<T: Send + 'static>(
     app: AppHandle,
-    work: impl FnOnce(&AppHandle, &App) -> T + Send + 'static,
+    work: impl FnOnce(&App) -> T + Send + 'static,
 ) -> Result<T> {
-    tauri::async_runtime::spawn_blocking(move || work(&app, &app.state::<App>()))
+    tauri::async_runtime::spawn_blocking(move || work(&app.state::<App>()))
         .await
         .map_err(text)
 }
@@ -126,17 +126,17 @@ pub fn set_start_with_windows(enabled: bool) -> Result<bool> {
 /// The result arrives as a `status` event.
 #[tauri::command]
 pub async fn start(app: AppHandle) -> Result<()> {
-    in_background(app, |_, app| _ = app.emulator.start(app.config())).await
+    in_background(app, |app| _ = app.emulator.start(app.config())).await
 }
 
 #[tauri::command]
 pub async fn stop(app: AppHandle) -> Result<()> {
-    in_background(app, |_, app| app.emulator.stop()).await
+    in_background(app, |app| app.emulator.stop()).await
 }
 
 #[tauri::command]
 pub async fn record_input(app: AppHandle) -> Result<Option<Input>> {
-    in_background(app, |_, app| app.emulator.record(RECORDING))
+    in_background(app, |app| app.emulator.record(RECORDING))
         .await?
         .map_err(text)
 }
@@ -148,30 +148,24 @@ pub fn cancel_recording(app: State<App>) {
 
 #[tauri::command]
 pub async fn driver_status(app: AppHandle) -> Result<DriverStatus> {
-    in_background(app, |_, _| driver::status()).await
+    in_background(app, |_| driver::status()).await
 }
 
 #[tauri::command]
 pub async fn install_driver(app: AppHandle) -> Result<Outcome> {
-    in_background(app, |handle, _| {
-        driver::install(|step| report(handle, step))
-    })
-    .await?
-    .map_err(text)
+    in_background(app, |_| driver::install())
+        .await?
+        .map_err(text)
 }
 
 #[tauri::command]
 pub async fn uninstall_driver(app: AppHandle) -> Result<Outcome> {
-    in_background(app, |handle, app| {
+    in_background(app, |app| {
         app.emulator.stop();
-        driver::uninstall(|step| report(handle, step))
+        driver::uninstall()
     })
     .await?
     .map_err(text)
-}
-
-fn report(app: &AppHandle, step: Step) {
-    let _ = app.emit("driver-step", step);
 }
 
 fn parse_id<T: std::str::FromStr>(id: &str) -> Result<T> {

@@ -4,6 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/windows-tools.sh
 
+(cd src-tauri/driver && shasum -a 256 -c ViGEmBus.sha256)
+
 pnpm tauri build --runner cargo-xwin --target "$target"
 
 echo

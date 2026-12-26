@@ -37,6 +37,10 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "resources": {
+      "driver/ViGEmBus_1.22.0_x64_x86_arm64.exe": "driver/ViGEmBus_1.22.0_x64_x86_arm64.exe",
+      "driver/ViGEmBus-LICENSE.txt": "driver/ViGEmBus-LICENSE.txt"
+    },
     "windows": {
       "nsis": {
         "installerIcon": "icons/icon.ico",

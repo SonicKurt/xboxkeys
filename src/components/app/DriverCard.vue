@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Download, LoaderCircle, RefreshCw, Trash2, TriangleAlert } from "@lucide/vue";
+import { HardDriveDownload, LoaderCircle, RefreshCw, Trash2, TriangleAlert } from "@lucide/vue";
 import { computed, ref } from "vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
@@ -35,8 +35,6 @@ const state = computed(() => {
 
 const progress = computed(() => {
   switch (step.value) {
-    case "downloading":
-      return "Downloading the driver from GitHub…";
     case "installing":
       return "Installing. Windows asks for your permission.";
     case "uninstalling":
@@ -52,7 +50,7 @@ const progress = computed(() => {
     <CardHeader>
       <CardTitle>Controller driver</CardTitle>
       <CardDescription>
-        ViGEmBus makes the virtual Xbox controllers. The app cannot work without it.
+        ViGEmBus makes the virtual Xbox controllers. The app cannot work without it. Its installer comes with xboxkeys, so this needs no internet.
       </CardDescription>
       <CardAction>
         <Badge :variant="driver?.state === 'ready' ? 'default' : 'secondary'">
@@ -76,7 +74,7 @@ const progress = computed(() => {
         <LoaderCircle class="size-4 animate-spin" />{{ progress }}
       </p>
       <div v-else class="flex gap-2">
-        <Button v-if="driver?.state === 'notInstalled'" @click="install"><Download />Install driver</Button>
+        <Button v-if="driver?.state === 'notInstalled'" @click="install"><HardDriveDownload />Install driver</Button>
         <Button v-else-if="driver" variant="outline" @click="isAsking = true"><Trash2 />Uninstall driver</Button>
         <Button variant="ghost" @click="refresh"><RefreshCw />Check again</Button>
       </div>

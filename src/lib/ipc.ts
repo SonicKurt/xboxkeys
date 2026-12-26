@@ -74,7 +74,6 @@ export interface DriverStatus {
   version: string | null;
 }
 
-export type DriverStep = "downloading" | "installing" | "uninstalling";
 export type DriverOutcome = "done" | "restartNeeded" | "declined";
 
 export const ipc = {
@@ -101,6 +100,4 @@ export const ipc = {
     listen<Status>("status", (event) => handle(event.payload)),
   onPreview: (handle: (pads: (PadState | null)[]) => void) =>
     listen<(PadState | null)[]>("preview", (event) => handle(event.payload)),
-  onDriverStep: (handle: (step: DriverStep) => void) =>
-    listen<DriverStep>("driver-step", (event) => handle(event.payload)),
 };

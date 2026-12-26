@@ -1,6 +1,6 @@
 //! Installs and uninstalls ViGEmBus, the driver behind the virtual controllers.
 
-use std::fs::{self, File, OpenOptions};
+use std::fs::{File, OpenOptions};
 use std::io::{self, Read};
 use std::mem::size_of;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
@@ -11,7 +11,6 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use vigem_client::Client;
 use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED};
 use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
@@ -27,20 +26,24 @@ use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 use windows::core::{PCWSTR, w};
 use windows_registry::LOCAL_MACHINE;
 
-const INSTALLER_URL: &str = "https://github.com/nefarius/ViGEmBus/releases/download/v1.22.0/ViGEmBus_1.22.0_x64_x86_arm64.exe";
-/// The final release of the driver. The same value is in the winget catalog of Microsoft.
-const INSTALLER_SHA256: &str = "89220a7865076b342892f98865f3499fb7c4cfd673159e89d352c360fd014c6a";
-const LARGEST_DOWNLOAD: u64 = 32 << 20;
+/// The final release of the driver. It comes with the app, so that it stays available if its
+/// project page disappears.
+const INSTALLER: &str = r"driver\ViGEmBus_1.22.0_x64_x86_arm64.exe";
+/// In the form of `shasum`: the checksum, and then the name. The winget catalog of Microsoft
+/// has the same checksum.
+const CHECKSUM: &str = include_str!("../../../driver/ViGEmBus.sha256");
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(
-        "The driver could not be downloaded: {0}. Check your internet connection and try again."
+        "The driver installer that comes with xboxkeys is missing: {0}. Install xboxkeys again."
     )]
-    Download(#[from] ureq::Error),
-    #[error("The downloaded driver is not the expected file, so it was not opened.")]
+    Missing(#[source] io::Error),
+    #[error(
+        "The driver installer was changed or is damaged, so it was not opened. Install xboxkeys again."
+    )]
     WrongFile,
-    #[error("Could not save the driver installer: {0}")]
+    #[error("Could not read the driver installer: {0}")]
     Io(#[from] io::Error),
     #[error("Windows could not run the installer: {0}")]
     Windows(#[from] windows::core::Error),
@@ -79,14 +82,6 @@ pub enum Outcome {
     Declined,
 }
 
-#[derive(Clone, Copy, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Step {
-    Downloading,
-    Installing,
-    Uninstalling,
-}
-
 pub fn status() -> DriverStatus {
     let answers = Client::connect().is_ok();
     let installed = find_installed();
@@ -101,19 +96,15 @@ pub fn status() -> DriverStatus {
     }
 }
 
-pub fn install(on_step: impl Fn(Step)) -> Result<Outcome, Error> {
-    on_step(Step::Downloading);
-    let folder = tempfile::Builder::new().prefix("xboxkeys-").tempdir()?;
-    let path = folder.path().join("ViGEmBus_1.22.0_x64_x86_arm64.exe");
-    fs::write(&path, download()?)?;
-
+pub fn install() -> Result<Outcome, Error> {
+    let program = std::env::current_exe()?;
+    let path = program.with_file_name(INSTALLER);
     // Until this is dropped, no other program can change the file that was checked.
-    let locked = open_locked(&path)?;
-    if sha256(&locked)? != INSTALLER_SHA256 {
+    let locked = open_locked(&path).map_err(Error::Missing)?;
+    if Some(sha256(&locked)?.as_str()) != CHECKSUM.split_whitespace().next() {
         return Err(Error::WrongFile);
     }
 
-    on_step(Step::Installing);
     let outcome = run_as_administrator(&path, "/exenoui /qn /norestart")?;
     drop(locked);
     if outcome == Outcome::Done {
@@ -122,9 +113,8 @@ pub fn install(on_step: impl Fn(Step)) -> Result<Outcome, Error> {
     Ok(outcome)
 }
 
-pub fn uninstall(on_step: impl Fn(Step)) -> Result<Outcome, Error> {
+pub fn uninstall() -> Result<Outcome, Error> {
     let product = find_installed().ok_or(Error::NotListed)?;
-    on_step(Step::Uninstalling);
     let arguments = format!("/x {} /qn /norestart", product.code);
     let outcome = run_as_administrator(&system_folder()?.join("msiexec.exe"), &arguments)?;
     if outcome == Outcome::Done {
@@ -138,26 +128,6 @@ fn wait_until(is_true: impl Fn() -> bool) {
     while !is_true() && Instant::now() < end {
         thread::sleep(Duration::from_millis(250));
     }
-}
-
-fn download() -> Result<Vec<u8>, Error> {
-    // Uses the encryption and the certificates of Windows.
-    let tls = TlsConfig::builder()
-        .provider(TlsProvider::NativeTls)
-        .root_certs(RootCerts::PlatformVerifier)
-        .build();
-    let agent = ureq::Agent::config_builder()
-        .tls_config(tls)
-        .https_only(true)
-        .timeout_global(Some(Duration::from_secs(300)))
-        .build()
-        .new_agent();
-    let mut response = agent.get(INSTALLER_URL).call()?;
-    Ok(response
-        .body_mut()
-        .with_config()
-        .limit(LARGEST_DOWNLOAD)
-        .read_to_vec()?)
 }
 
 fn open_locked(path: &Path) -> io::Result<File> {

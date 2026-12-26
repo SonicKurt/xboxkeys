@@ -1,14 +1,10 @@
 import { ref } from "vue";
 import { toast } from "vue-sonner";
-import { ipc, type DriverOutcome, type DriverStatus, type DriverStep } from "@/lib/ipc";
+import { ipc, type DriverOutcome, type DriverStatus } from "@/lib/ipc";
 
 const driver = ref<DriverStatus>();
-const step = ref<DriverStep | null>(null);
+const step = ref<"installing" | "uninstalling" | null>(null);
 const needsRestart = ref(false);
-
-export async function listenToDriver() {
-  await ipc.onDriverStep((changed) => (step.value = changed));
-}
 
 async function refresh() {
   try {
@@ -18,8 +14,8 @@ async function refresh() {
   }
 }
 
-async function run(first: DriverStep, action: () => Promise<DriverOutcome>, done: string) {
-  step.value = first;
+async function run(current: "installing" | "uninstalling", action: () => Promise<DriverOutcome>, done: string) {
+  step.value = current;
   try {
     const outcome = await action();
     if (outcome === "done") toast.success(done);
@@ -33,7 +29,7 @@ async function run(first: DriverStep, action: () => Promise<DriverOutcome>, done
   }
 }
 
-const install = () => run("downloading", ipc.installDriver, "The driver is installed.");
+const install = () => run("installing", ipc.installDriver, "The driver is installed.");
 const uninstall = () => run("uninstalling", ipc.uninstallDriver, "The driver is uninstalled.");
 
 export function useDriver() {
