@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b8cf5"/>
+      <stop offset="1" stop-color="#1246b5"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#dfe8f7"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="224" fill="url(#tile)"/>
+  <path id="shadow" fill="#0a2a78" opacity=".35" transform="translate(0 26)" d="M334 286H690C800 286 860 352 886 460L926 648C950 760 900 822 826 822C768 822 732 786 696 732L676 702C656 672 636 662 604 662H420C388 662 368 672 348 702L328 732C292 786 256 822 198 822C124 822 74 760 98 648L138 460C164 352 224 286 334 286Z"/>
+  <path fill="url(#body)" d="M334 286H690C800 286 860 352 886 460L926 648C950 760 900 822 826 822C768 822 732 786 696 732L676 702C656 672 636 662 604 662H420C388 662 368 672 348 702L328 732C292 786 256 822 198 822C124 822 74 760 98 648L138 460C164 352 224 286 334 286Z"/>
+  <path fill="#17336e" d="M286 384h56a14 14 0 0 1 14 14v46h46a14 14 0 0 1 14 14v56a14 14 0 0 1-14 14h-46v46a14 14 0 0 1-14 14h-56a14 14 0 0 1-14-14v-46h-46a14 14 0 0 1-14-14v-56a14 14 0 0 1 14-14h46v-46a14 14 0 0 1 14-14Z"/>
+  <g>
+    <rect x="664" y="390" width="84" height="84" rx="20" fill="#f5b81c"/>
+    <rect x="566" y="488" width="84" height="84" rx="20" fill="#2b7ff0"/>
+    <rect x="664" y="488" width="84" height="84" rx="20" fill="#23a55a"/>
+    <rect x="762" y="488" width="84" height="84" rx="20" fill="#e5484d"/>
+  </g>
+</svg>
