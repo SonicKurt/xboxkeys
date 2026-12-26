@@ -2,6 +2,7 @@
 name = "xboxkeys-win"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 xboxkeys-core = { path = "../core" }

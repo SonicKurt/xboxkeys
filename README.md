@@ -318,6 +318,8 @@ The automatic checks do not cover the hooks, the driver or the tray. Test these 
 
 ## Credits and licenses
 
+xboxkeys is available under the [MIT license](LICENSE). It also uses the work of others:
+
 - [ViGEmBus](https://github.com/nefarius/ViGEmBus) by Nefarius Software Solutions e.U. makes the virtual controllers.
   Its unchanged installer comes with xboxkeys under the
   [BSD 3-Clause license](src-tauri/driver/ViGEmBus-LICENSE.txt).
