@@ -12,7 +12,8 @@
     "build:win": "bash scripts/build-windows.sh",
     "check:win": "bash scripts/check-windows.sh",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml -p xboxkeys-core",
-    "icon": "node scripts/icon.mjs"
+    "icon": "node scripts/icon.mjs",
+    "release": "release-it"
   },
   "packageManager": "pnpm@12.14.0",
   "dependencies": {
@@ -28,10 +29,12 @@
     "vue-sonner": "^2.1.0"
   },
   "devDependencies": {
+    "@release-it/conventional-changelog": "^12.0.2",
     "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^26.6.12",
     "@vitejs/plugin-vue": "^6.1.2",
+    "release-it": "^21.3.0",
     "tailwindcss": "^4.3.5",
     "tw-animate-css": "^1.5.0",
     "typescript": "~6.0.3",

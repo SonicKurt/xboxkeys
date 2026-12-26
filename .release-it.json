@@ -1,0 +1,28 @@
+{
+  "$schema": "https://unpkg.com/release-it@21/schema/release-it.json",
+  "hooks": {
+    "before:init": ["pnpm typecheck", "pnpm test:rust", "pnpm check:win"],
+    "after:bump": [
+      "perl -pi -e 's/^version = .*/version = \"${version}\"/' src-tauri/Cargo.toml",
+      "pnpm build:win"
+    ]
+  },
+  "git": {
+    "requireBranch": "main",
+    "commitMessage": "chore(release): ${version}",
+    "tagName": "v${version}",
+    "tagAnnotation": "xboxkeys ${version}"
+  },
+  "npm": { "publish": false },
+  "github": {
+    "release": true,
+    "releaseName": "xboxkeys ${version}",
+    "assets": ["src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/xboxkeys_${version}_x64-setup.exe"]
+  },
+  "plugins": {
+    "@release-it/conventional-changelog": {
+      "preset": "conventionalcommits",
+      "infile": "CHANGELOG.md"
+    }
+  }
+}

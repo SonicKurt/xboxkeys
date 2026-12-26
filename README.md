@@ -356,6 +356,32 @@ pnpm tauri build    # make the installer
 | `src-tauri/crates/win`  | Keyboard and mouse hooks, virtual controllers, running games, and the driver    |
 | `src-tauri/driver/`     | The ViGEmBus installer, its checksum and its license                            |
 
+### Commits
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org). The type decides the next version and
+what goes into the [changelog](CHANGELOG.md):
+
+| Commit                                          | Version        | In the changelog |
+| ----------------------------------------------- | -------------- | ---------------- |
+| `fix: …`, `perf: …`, `revert: …`                | 0.3.1 to 0.3.2 | Yes              |
+| `feat: …`                                       | 0.3.1 to 0.4.0 | Yes              |
+| `feat!: …`, or `BREAKING CHANGE:` in the footer | 0.3.1 to 1.0.0 | Yes              |
+| `docs: …`, `refactor: …`, `build: …`, `chore: …` | No new version | No               |
+
+### Make a release
+
+Releases are made on a Mac with [release-it](https://github.com/release-it/release-it).
+
+1. Test the app on Windows, as described below.
+2. Make a [GitHub token](https://github.com/settings/personal-access-tokens) that can read and write the **Contents** of
+   this repository, and put it in the environment variable `GITHUB_TOKEN`. Without a token, the release page opens in the
+   browser, and you add the installer there yourself.
+3. Commit everything on `main`, and run `pnpm release`. It runs the checks, raises the version, builds the installer and
+   writes the changelog. Then it asks before it commits, tags, pushes and publishes.
+
+`pnpm release --dry-run` shows the steps and changes nothing. If the build fails, run `git restore .` to undo the new
+version before you try again.
+
 ### Test before a release
 
 The automatic checks do not cover the hooks, the driver or the tray. Test these on a Windows computer:
