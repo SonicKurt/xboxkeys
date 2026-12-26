@@ -39,7 +39,7 @@ const commands = computed(() =>
     <CardContent class="grid gap-5">
       <SettingRow
         label="Start with Windows"
-        hint="Opens xboxkeys when you sign in. The controllers stay off until you start them."
+        hint="Opens xboxkeys when you sign in. The controllers stay off until you or a game on the Platforms page turns them on."
         :model-value="startWithWindows"
         @update:model-value="setStartWithWindows"
       />

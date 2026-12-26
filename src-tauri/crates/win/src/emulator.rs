@@ -127,9 +127,9 @@ impl Emulator {
         lock(&self.status).clone()
     }
 
-    /// Does nothing if the emulation already runs. Gives false if it failed, and then the reason
-    /// is in the status.
-    pub fn start(&self, config: Config) -> bool {
+    /// Does nothing if the emulation already runs, and then does not ask for `config`. Gives false
+    /// if it failed, and then the reason is in the status.
+    pub fn start(&self, config: impl FnOnce() -> Config) -> bool {
         let started = self.try_start(config);
         if let Err(error) = &started {
             self.reporter().set(Status {
@@ -147,7 +147,7 @@ impl Emulator {
         }
     }
 
-    fn try_start(&self, config: Config) -> Result<(), Error> {
+    fn try_start(&self, config: impl FnOnce() -> Config) -> Result<(), Error> {
         let mut engine = lock(&self.engine);
         if hooks::is_attached() {
             return Ok(());
@@ -156,6 +156,7 @@ impl Emulator {
         if let Some(thread) = engine.take() {
             let _ = thread.join();
         }
+        let config = config();
         if config.players.iter().all(Option::is_none) {
             return Err(Error::NoPlayers);
         }
@@ -207,9 +208,11 @@ impl Emulator {
         }
     }
 
-    /// Applies new settings if the emulation runs.
-    pub fn update(&self, config: Config) {
+    /// Applies new settings if the emulation runs. `config` is asked for after a start or a stop
+    /// that is under way, because that may change which players take part.
+    pub fn update(&self, config: impl FnOnce() -> Config) {
         let _engine = lock(&self.engine);
+        let config = config();
         if config.players.iter().all(Option::is_none) {
             hooks::stop_engine();
             return;

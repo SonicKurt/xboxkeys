@@ -2,33 +2,99 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use serde::Serialize;
 use tauri::{
     AppHandle, DeviceEventFilter, Emitter, Manager, RunEvent, WebviewWindowBuilder, WindowEvent,
 };
+use xboxkeys_core::auto::Controllers;
 use xboxkeys_core::launch::Launch;
+use xboxkeys_core::platform::{Platform, Running};
 use xboxkeys_core::store::Store;
-use xboxkeys_win::{Config, Emulator, Notice};
+use xboxkeys_win::{Config, Emulator, Notice, Status};
 
-use crate::{commands, tray};
+use crate::{commands, tray, watch};
 
 const WINDOW: &str = "main";
 
 pub struct App {
     store: Mutex<Store>,
     pub emulator: Emulator,
+    /// Whose players take part since the last start. Nothing means those of the players page.
+    platform: Mutex<Option<Platform>>,
+    /// What the last look found.
+    running: Mutex<Running>,
+}
+
+/// The status of the emulation, and which platform started it.
+#[derive(Clone, Serialize)]
+pub struct FullStatus {
+    #[serde(flatten)]
+    pub status: Status,
+    pub platform: Option<Platform>,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl App {
     pub fn store(&self) -> MutexGuard<'_, Store> {
-        self.store.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.store)
     }
 
-    pub fn config(&self) -> Config {
+    /// Turns the controllers on with the players of a platform, or else of the players page.
+    /// Changes nothing if they are already on. Gives false if it failed.
+    pub fn start(&self, platform: Option<Platform>) -> bool {
+        self.emulator.start(|| {
+            *lock(&self.platform) = platform;
+            self.config()
+        })
+    }
+
+    /// Applies changed settings to controllers that are on.
+    pub fn update(&self) {
+        self.emulator.update(|| self.config());
+    }
+
+    fn config(&self) -> Config {
+        let platform = *lock(&self.platform);
         let store = self.store();
         Config {
-            players: store.active_profiles(),
+            players: store.active_profiles(platform),
             block_keys: store.library().settings.options.block_keys,
         }
+    }
+
+    pub fn status(&self) -> FullStatus {
+        self.with_platform(self.emulator.status())
+    }
+
+    fn with_platform(&self, status: Status) -> FullStatus {
+        let platform = lock(&self.platform).filter(|_| status.running);
+        FullStatus { status, platform }
+    }
+
+    pub fn controllers(&self) -> Controllers {
+        let FullStatus { status, platform } = self.status();
+        match platform {
+            Some(platform) => Controllers::For(platform),
+            None if status.running => Controllers::ByHand,
+            None => Controllers::Off,
+        }
+    }
+
+    pub fn running(&self) -> Running {
+        lock(&self.running).clone()
+    }
+
+    /// Gives true if that is something new.
+    pub fn set_running(&self, running: &Running) -> bool {
+        let mut last = lock(&self.running);
+        let is_new = *last != *running;
+        if is_new {
+            last.clone_from(running);
+        }
+        is_new
     }
 }
 
@@ -49,6 +115,12 @@ pub fn run() {
             commands::delete_profile,
             commands::default_bindings,
             commands::set_player,
+            commands::set_platform,
+            commands::add_platform,
+            commands::edit_platform,
+            commands::remove_platform,
+            commands::set_steam_exception,
+            commands::steam_games,
             commands::set_options,
             commands::set_start_with_windows,
             commands::start,
@@ -110,7 +182,9 @@ fn set_up(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     // This runs on the thread of the engine, so nothing in it may wait for the main thread.
     let emulator = Emulator::new(move |notice| match notice {
         Notice::Status(status) => {
-            tray::show_running(&handle, status.running);
+            let app = handle.state::<App>();
+            let status = app.with_platform(status);
+            tray::show_status(&handle, &status, &app.store().library().settings.platforms);
             let _ = handle.emit("status", status);
         }
         Notice::Preview(preview) => _ = handle.emit("preview", preview),
@@ -118,8 +192,11 @@ fn set_up(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(App {
         store: Mutex::new(store),
         emulator,
+        platform: Mutex::default(),
+        running: Mutex::default(),
     });
     tray::create(app)?;
+    watch::start(app.clone());
 
     match launch {
         Launch::Start => start_without_window(app),
@@ -149,8 +226,7 @@ fn start_without_window(app: &AppHandle) {
 
 /// Starts the controllers, and opens the window only if that fails.
 pub fn start_or_explain(app: &AppHandle) {
-    let state = app.state::<App>();
-    if !state.emulator.start(state.config()) {
+    if !app.state::<App>().start(None) {
         show_window(app);
     }
 }

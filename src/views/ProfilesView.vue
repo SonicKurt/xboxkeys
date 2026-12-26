@@ -17,7 +17,7 @@ import type { Profile } from "@/lib/ipc";
 import { playerDots } from "@/lib/players";
 
 const router = useRouter();
-const { profiles, players, playersWith, setPlayer } = useLibrary();
+const { profiles, players, playersWith, platformsWith, setPlayer } = useLibrary();
 const { open } = useProfileDialogs();
 
 function summary({ bindings, tuning }: Profile) {
@@ -51,6 +51,9 @@ function use(profileId: string, index: number) {
         <span :class="cn('size-2 rounded-full', playerDots[index])" />
         Player {{ index + 1 }}
       </Badge>
+      <template v-for="platform in platformsWith(profile.id)" :key="platform.id">
+        <Badge v-if="platform.enabled" variant="outline">{{ platform.name }}</Badge>
+      </template>
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
           <Button variant="ghost" size="icon" :aria-label="`Actions for ${profile.name}`"><Ellipsis /></Button>

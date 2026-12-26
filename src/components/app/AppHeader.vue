@@ -20,6 +20,7 @@ const { options, setOptions } = useLibrary();
 const links = [
   { name: "player", text: "Players", to: "/players/1" },
   { name: "profiles", text: "Profiles", to: "/profiles" },
+  { name: "platforms", text: "Platforms", to: "/platforms" },
   { name: "settings", text: "Settings", to: "/settings" },
 ];
 
@@ -38,7 +39,7 @@ const driverBadge = computed(() => {
 </script>
 
 <template>
-  <header class="bg-card flex h-14 shrink-0 items-center gap-5 border-b px-6">
+  <header class="bg-card flex h-14 shrink-0 items-center gap-4 border-b px-6">
     <AppLogo class="size-7 shrink-0" />
     <nav class="flex gap-1">
       <RouterLink
@@ -55,7 +56,7 @@ const driverBadge = computed(() => {
       </RouterLink>
     </nav>
 
-    <div class="ml-auto flex items-center gap-5">
+    <div class="ml-auto flex items-center gap-4">
       <RouterLink
         to="/settings"
         class="text-muted-foreground hover:text-foreground flex items-center gap-2 text-sm whitespace-nowrap"

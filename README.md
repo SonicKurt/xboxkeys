@@ -22,6 +22,7 @@ controllers, so this also works for games that support only controllers, and for
 - [Requirements](#requirements)
 - [Install](#install)
 - [Set up your keys](#set-up-your-keys)
+- [Start with a game](#start-with-a-game)
 - [Settings](#settings)
 - [Use it from a script](#use-it-from-a-script)
 - [Problems and solutions](#problems-and-solutions)
@@ -41,6 +42,8 @@ controllers, so this also works for games that support only controllers, and for
 - **Mouse support.** Map the mouse buttons and the wheel, or let mouse movement control a stick.
 - **Fine tuning** of stick range, trigger range, mouse sensitivity and deadzone. A limiter key pushes the sticks only
   part of the way, for example to walk.
+- **Starts with your games.** The controllers can turn on by themselves when a Steam game or an emulator opens, and off
+  when it closes. More than 30 emulators are ready to add, and you can add any other program.
 - **System tray.** The app can start with Windows, open without a window, and keep running when you close it.
 - **Command line options** to turn the controllers on and off from AutoHotkey, a shortcut or a batch file.
 - **Driver included.** Install and uninstall it on the settings page, without internet.
@@ -52,7 +55,8 @@ consequences. In particular:
 
 - **Your game account.** Some online games and anti-cheat systems do not allow virtual controllers or programs that
   change input. Using xboxkeys with them may get you kicked or banned. Check the rules of the game first. When in
-  doubt, do not use it online.
+  doubt, do not use it online. If you let Steam games turn the controllers on, this covers **every** Steam game until
+  you switch it off in the list, so do that for your online games first.
 - **The driver.** xboxkeys needs ViGEmBus, a driver made by someone else. Its developer retired it in November 2023, so
   it gets **no more fixes, not even for security problems**, and a future version of Windows may stop it from working.
   Drivers run with full access to Windows, and a faulty one can crash the computer.
@@ -150,12 +154,55 @@ start empty. Only Player 1 is enabled at first.
 Directions are in the order up, left, down, right. The names are for a US keyboard. On other keyboards, the keys in the
 same places work, and the app shows their names.
 
+## Start with a game
+
+On the **Platforms** page, the controllers can turn on by themselves when a game opens, and off a few seconds after it
+closes. All platforms are off at first.
+
+| Platform                         | What turns the controllers on                                |
+| -------------------------------- | ------------------------------------------------------------ |
+| **Steam**                        | Any Steam game, except those that you switch off in the list |
+| **Emulators and other programs** | One of its programs, for as long as it is open               |
+
+To add an emulator, click **Add platform** and choose it from the list, for example Dolphin, PCSX2, RPCS3, RetroArch or
+MAME. For anything else, click **Custom platform**, enter a name, and choose the `.exe` file. A platform can have several
+programs. One that you add is on at once.
+
+- Each platform has its own players and profiles, so Xemu can have four players and Steam only one. At first they are a
+  copy of the **Players** page. Click a platform to change them.
+- Games from other stores, such as Epic Games or GOG, need a custom platform with the `.exe` files of the games. Do not
+  add the launcher. It stays open between games, and then so do the controllers.
+- An emulator counts as open in its menus too, so mapped keys do not type there. Press
+  <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd> if you need them.
+- Only the file name counts, not the folder. If an emulator in the list has another file name on your computer, choose
+  **Edit** and add it.
+- xboxkeys must be open to notice a game. The system tray is enough. In **Settings**, turn on **Start with Windows** and
+  **Open in the system tray**, and you never have to think about it.
+- It does not matter what opens the game, so this also works with frontends such as HyperSpin.
+- If you stop the controllers during a game, they stay off until you open the game again.
+- If you already turned the controllers on yourself, a game changes nothing, and they stay on when it closes.
+- If the controllers cannot start, no window covers your game. Click the tray icon to see the reason.
+
+Switch off the games that you play with keyboard and mouse. Otherwise the keys that you mapped, such as
+<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>, stop working as keys in them.
+
+Two things to know about Steam:
+
+- The controllers appear just **after** the game opens. A game that looks for controllers only once may miss them. Click
+  **Start** before you open such a game.
+- xboxkeys knows only what Steam reports. Steam does not report some games, for example some with their own launcher. To
+  check, run this in PowerShell while the game is open. The result `0` means that Steam does not report it:
+
+  ```powershell
+  (Get-ItemProperty HKCU:\Software\Valve\Steam).RunningAppID
+  ```
+
 ## Settings
 
 | Setting                                 | At first | What it does                                                                                     |
 | --------------------------------------- | -------- | ------------------------------------------------------------------------------------------------ |
 | **Controller driver**                   |          | Installs, uninstalls and checks ViGEmBus                                                         |
-| **Start with Windows**                  | Off      | Opens xboxkeys when you sign in. The controllers stay off until you start them.                  |
+| **Start with Windows**                  | Off      | Opens xboxkeys when you sign in. The controllers stay off until you or a game turns them on.     |
 | **Open in the system tray**             | Off      | Opens without a window                                                                           |
 | **Keep running when I close the window** | On       | The app stays in the tray, and the controllers stay on                                           |
 | **Block mapped keys**                   | On       | Mapped keys act only as controller buttons. It never blocks keys while the xboxkeys window is active. |
@@ -214,6 +261,10 @@ The controllers are on, and those keys are mapped. Press <kbd>Ctrl</kbd>+<kbd>Sh
 **The driver is not responding.**
 Restart Windows. If that does not help, uninstall the driver in **Settings** and install it again.
 
+**A game does not turn the controllers on.**
+Check that xboxkeys is open in the system tray, and that the platform and the game are on under **Platforms**. The page
+shows which game it sees. For Steam, also read [Start with a game](#start-with-a-game).
+
 **The game does not see a controller.**
 Click **Start** before you open the game, because many games look for controllers only once. Check with `joy.cpl`
 whether Windows lists it.
@@ -242,6 +293,9 @@ program for an app that you do not trust.
 
 - While the controllers are on, or while you choose a key, xboxkeys sees all keys and mouse buttons. That is how it
   works. It never stores or sends them.
+- If you turn on a platform, xboxkeys reads the names of the running programs, and which game Steam reports as running.
+  The **Platforms** page also reads the names of your installed games from the files of Steam. It stores only the
+  numbers of the games that you switch off.
 - The app does not collect data and does not connect to the internet.
 - Your profiles and settings are in `%AppData%\dev.xboxkeys.desktop`.
 
@@ -298,8 +352,8 @@ pnpm tauri build    # make the installer
 | ----------------------- | ------------------------------------------------------------------------------- |
 | `src/`                  | The interface                                                                   |
 | `src-tauri/src/`        | Window, tray, command line, and the commands for the interface                  |
-| `src-tauri/crates/core` | Profiles, the rules for blocking keys, and the step from keys to controller state |
-| `src-tauri/crates/win`  | Keyboard and mouse hooks, virtual controllers, and the driver                   |
+| `src-tauri/crates/core` | Profiles, the rules for blocking keys and for games, and the step from keys to controller state |
+| `src-tauri/crates/win`  | Keyboard and mouse hooks, virtual controllers, running games, and the driver    |
 | `src-tauri/driver/`     | The ViGEmBus installer, its checksum and its license                            |
 
 ### Test before a release
@@ -314,7 +368,13 @@ The automatic checks do not cover the hooks, the driver or the tray. Test these 
 6. Close the window. The tray icon stays, and the controllers stay on.
 7. Run each command line option, with the app open and with it closed.
 8. Turn on **Start with Windows** and **Open in the system tray**, and sign in again.
-9. Uninstall the driver in **Settings**. It says **Not installed**.
+9. Under **Platforms**, add an emulator from the list, and a custom platform with **Choose file**. Close the window.
+   Open each program, and `joy.cpl` lists the controllers. Close it, and they disappear after a few seconds.
+10. Turn on **Steam** and open a game. The page shows its name, and the controllers work. Press
+    <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd>, and they stay off until you open the game again.
+11. Switch that game off in the list and open it. The keyboard works normally.
+12. Install the new version over the last one. The profiles and settings are still there.
+13. Uninstall the driver in **Settings**. It says **Not installed**.
 
 ## Credits and licenses
 
@@ -326,5 +386,6 @@ xboxkeys is available under the [MIT license](LICENSE). It also uses the work of
 - [vigem-client](https://github.com/CasualX/vigem-client) connects the app to the driver, under the MIT license.
 - The layout of the players page is inspired by [RPCS3](https://rpcs3.net).
 
-xboxkeys is an independent project. It is not made, supported or approved by Microsoft, Nefarius Software Solutions or
-the RPCS3 team. Xbox and Windows are trademarks of Microsoft.
+xboxkeys is an independent project. It is not made, supported or approved by Microsoft, Valve, Nefarius
+Software Solutions, or the makers of the emulators that it lists. Xbox and Windows are trademarks of Microsoft, and Steam is a trademark
+of Valve.

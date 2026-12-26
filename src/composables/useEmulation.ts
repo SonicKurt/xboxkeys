@@ -2,7 +2,7 @@ import { ref, shallowRef } from "vue";
 import { toast } from "vue-sonner";
 import { ipc, type PadState, type Status } from "@/lib/ipc";
 
-const status = ref<Status>({ running: false, slots: [], error: null });
+const status = ref<Status>({ running: false, slots: [], error: null, platform: null });
 const pads = shallowRef<(PadState | null)[]>([]);
 const isChanging = ref(false);
 

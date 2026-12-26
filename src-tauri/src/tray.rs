@@ -3,10 +3,12 @@
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
+use xboxkeys_core::store::Platforms;
 
-use crate::app::{self, App};
+use crate::app::{self, App, FullStatus};
 
 const ID: &str = "main";
+const OFF: &str = "xboxkeys: controllers off";
 
 /// The menu item that starts or stops the controllers.
 struct Toggle(MenuItem<Wry>);
@@ -19,7 +21,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&open, &toggle, &line, &quit])?;
 
     let mut tray = TrayIconBuilder::with_id(ID)
-        .tooltip(tooltip(false))
+        .tooltip(OFF)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -47,14 +49,16 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
 }
 
 /// May be called from any thread, and does not wait.
-pub fn show_running(app: &AppHandle, running: bool) {
+pub fn show_status(app: &AppHandle, status: &FullStatus, platforms: &Platforms) {
     let handle = app.clone();
+    let running = status.status.running;
+    let tooltip = tooltip(status, platforms);
     let _ = app.run_on_main_thread(move || {
         if let Some(toggle) = handle.try_state::<Toggle>() {
             let _ = toggle.0.set_text(toggle_text(running));
         }
         if let Some(tray) = handle.tray_by_id(ID) {
-            let _ = tray.set_tooltip(Some(tooltip(running)));
+            let _ = tray.set_tooltip(Some(tooltip));
         }
     });
 }
@@ -80,10 +84,16 @@ fn toggle_text(running: bool) -> &'static str {
     }
 }
 
-fn tooltip(running: bool) -> &'static str {
-    if running {
-        "xboxkeys: controllers on"
-    } else {
-        "xboxkeys: controllers off"
+fn tooltip(status: &FullStatus, platforms: &Platforms) -> String {
+    match (status.status.running, status.platform) {
+        (true, Some(platform)) => {
+            format!("xboxkeys: controllers on for {}", platforms.name(platform))
+        }
+        (true, None) => "xboxkeys: controllers on".to_owned(),
+        // Windows cuts long texts here, and the window has the whole error.
+        (false, _) if status.status.error.is_some() => {
+            "xboxkeys: controllers off because of a problem. Click to see it.".to_owned()
+        }
+        (false, _) => OFF.to_owned(),
     }
 }

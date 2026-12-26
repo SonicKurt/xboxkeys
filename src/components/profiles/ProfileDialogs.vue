@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { capitalize, computed, ref, watch } from "vue";
 import { toast } from "vue-sonner";
 import {
   AlertDialog,
@@ -23,10 +23,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useLibrary } from "@/composables/useLibrary";
 import { useProfileDialogs } from "@/composables/useProfileDialogs";
-import { playerList } from "@/lib/players";
+import { listNames, playerNames } from "@/lib/players";
 
 const { dialog, close } = useProfileDialogs();
-const { profiles, playersWith, createProfile, renameProfile, deleteProfile, setPlayer } = useLibrary();
+const { profiles, playersWith, platformsWith, createProfile, renameProfile, deleteProfile, setPlayer } = useLibrary();
 
 const name = ref("");
 const error = ref("");
@@ -59,12 +59,15 @@ const naming = computed(() => {
 const deletion = computed(() => {
   if (dialog.value?.kind !== "delete") return null;
   const { id, name } = dialog.value.profile;
-  const users = playersWith(id);
+  const users = [
+    ...playerNames(playersWith(id)),
+    ...platformsWith(id).map((platform) => `the ${platform.name} platform`),
+  ];
   // The Rust side picks the first one that is left, too.
   const next = profiles.value.find((profile) => profile.id !== id);
   const text =
     users.length && next
-      ? `${playerList(users)} will use "${next.name}" instead. You cannot undo this.`
+      ? `${capitalize(listNames(users))} will use "${next.name}" instead. You cannot undo this.`
       : "You cannot undo this.";
   return { id, name, text };
 });

@@ -8,6 +8,7 @@ mod hooks;
 mod mouse;
 mod names;
 mod pads;
+pub mod platforms;
 pub mod startup;
 
 pub use emulator::{Config, Emulator, Notice, Status};

@@ -6,12 +6,14 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 use xboxkeys_core::input::Input;
+use xboxkeys_core::platform::{Platform, Running, SteamId};
 use xboxkeys_core::profile::{Bindings, Preset, Profile};
-use xboxkeys_core::store::{Library, Options, Player, Store, StoreError};
+use xboxkeys_core::steam::SteamGame;
+use xboxkeys_core::store::{Library, Options, PlatformSettings, Player, Store, StoreError};
 use xboxkeys_win::driver::{self, DriverStatus, Outcome};
-use xboxkeys_win::{Status, startup};
+use xboxkeys_win::{platforms, startup};
 
-use crate::app::App;
+use crate::app::{App, FullStatus};
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -42,7 +44,7 @@ fn change<T>(
         let value = edit(&mut store).map_err(text)?;
         (value, store.library().clone())
     };
-    app.emulator.update(app.config());
+    app.update();
     Ok((value, library))
 }
 
@@ -50,7 +52,8 @@ fn change<T>(
 #[serde(rename_all = "camelCase")]
 pub struct Loaded {
     library: Library,
-    status: Status,
+    status: FullStatus,
+    running: Running,
     input_names: HashMap<String, String>,
     start_with_windows: bool,
     /// The full path of the app, for scripts.
@@ -61,7 +64,8 @@ pub struct Loaded {
 pub fn load(app: State<App>) -> Result<Loaded> {
     Ok(Loaded {
         library: app.store().library().clone(),
-        status: app.emulator.status(),
+        status: app.status(),
+        running: app.running(),
         input_names: xboxkeys_win::input_names(),
         start_with_windows: startup::is_enabled(),
         program: std::env::current_exe().map_err(text)?.display().to_string(),
@@ -112,6 +116,47 @@ pub fn set_player(app: State<App>, index: usize, player: Player) -> Result<Libra
 }
 
 #[tauri::command(async)]
+pub fn set_platform(
+    app: State<App>,
+    platform: Platform,
+    settings: PlatformSettings,
+) -> Result<Library> {
+    Ok(change(&app, |store| store.set_platform(platform, settings))?.1)
+}
+
+#[tauri::command(async)]
+pub fn add_platform(app: State<App>, name: String, programs: Vec<String>) -> Result<Library> {
+    Ok(change(&app, |store| store.add_platform(&name, &programs))?.1)
+}
+
+#[tauri::command(async)]
+pub fn edit_platform(
+    app: State<App>,
+    id: String,
+    name: String,
+    programs: Vec<String>,
+) -> Result<Library> {
+    let id = parse_platform_id(&id)?;
+    Ok(change(&app, |store| store.edit_platform(id, &name, &programs))?.1)
+}
+
+#[tauri::command(async)]
+pub fn remove_platform(app: State<App>, id: String) -> Result<Library> {
+    let id = parse_platform_id(&id)?;
+    Ok(change(&app, |store| store.remove_platform(id))?.1)
+}
+
+#[tauri::command(async)]
+pub fn set_steam_exception(app: State<App>, id: SteamId, is_exception: bool) -> Result<Library> {
+    Ok(change(&app, |store| store.set_steam_exception(id, is_exception))?.1)
+}
+
+#[tauri::command]
+pub async fn steam_games(app: AppHandle) -> Result<Vec<SteamGame>> {
+    in_background(app, |_| platforms::steam_games()).await
+}
+
+#[tauri::command(async)]
 pub fn set_options(app: State<App>, options: Options) -> Result<Library> {
     Ok(change(&app, |store| store.set_options(options))?.1)
 }
@@ -126,7 +171,7 @@ pub fn set_start_with_windows(enabled: bool) -> Result<bool> {
 /// The result arrives as a `status` event.
 #[tauri::command]
 pub async fn start(app: AppHandle) -> Result<()> {
-    in_background(app, |app| _ = app.emulator.start(app.config())).await
+    in_background(app, |app| _ = app.start(None)).await
 }
 
 #[tauri::command]
@@ -170,4 +215,8 @@ pub async fn uninstall_driver(app: AppHandle) -> Result<Outcome> {
 
 fn parse_id<T: std::str::FromStr>(id: &str) -> Result<T> {
     id.parse().map_err(|_| text(StoreError::NoSuchProfile))
+}
+
+fn parse_platform_id<T: std::str::FromStr>(id: &str) -> Result<T> {
+    id.parse().map_err(|_| text(StoreError::NoSuchPlatform))
 }

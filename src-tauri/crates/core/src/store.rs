@@ -1,5 +1,6 @@
 //! Profiles and settings on disk.
 
+use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -9,9 +10,11 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::PLAYERS;
+use crate::platform::{Platform, Running, SteamId};
 use crate::profile::{Bindings, Preset, Profile};
 
 const LONGEST_NAME: usize = 40;
+const STEAM: &str = "Steam";
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -21,16 +24,20 @@ pub enum StoreError {
     Json(#[from] serde_json::Error),
     #[error("That profile no longer exists.")]
     NoSuchProfile,
-    #[error("Enter a name for the profile.")]
+    #[error("Enter a name.")]
     EmptyName,
     #[error("Use at most {LONGEST_NAME} characters for the name.")]
     LongName,
-    #[error("Another profile is already called \"{0}\".")]
+    #[error("The name \"{0}\" is already taken.")]
     NameTaken(String),
     #[error("This is the only profile. Create another one before you delete it.")]
     LastProfile,
     #[error("There is no player {0}.")]
     NoSuchPlayer(usize),
+    #[error("That platform no longer exists.")]
+    NoSuchPlatform,
+    #[error("Add at least one program.")]
+    NoPrograms,
 }
 
 type Result<T> = std::result::Result<T, StoreError>;
@@ -65,10 +72,148 @@ impl Default for Options {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PlatformSettings {
+    /// A game of this platform turns the controllers on.
+    pub enabled: bool,
+    pub players: [Player; PLAYERS],
+}
+
+impl PlatformSettings {
+    fn off(players: &[Player; PLAYERS]) -> Self {
+        Self {
+            enabled: false,
+            players: players.clone(),
+        }
+    }
+}
+
+/// A platform that is on while one of its programs runs.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProgramPlatform {
+    pub id: Uuid,
+    pub name: String,
+    /// File names, such as `xemu.exe`.
+    pub programs: Vec<String>,
+    #[serde(flatten)]
+    pub settings: PlatformSettings,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Platforms {
+    pub steam: PlatformSettings,
+    /// Steam games that never turn the controllers on.
+    pub steam_exceptions: BTreeSet<SteamId>,
+    pub programs: Vec<ProgramPlatform>,
+}
+
+impl Platforms {
+    pub fn name(&self, platform: Platform) -> &str {
+        match platform {
+            Platform::Steam => STEAM,
+            Platform::Program(id) => self.program(id).map_or("", |it| &it.name),
+        }
+    }
+
+    fn program(&self, id: Uuid) -> Option<&ProgramPlatform> {
+        self.programs.iter().find(|platform| platform.id == id)
+    }
+
+    fn program_mut(&mut self, id: Uuid) -> Result<&mut ProgramPlatform> {
+        let mut programs = self.programs.iter_mut();
+        programs
+            .find(|platform| platform.id == id)
+            .ok_or(StoreError::NoSuchPlatform)
+    }
+
+    fn settings(&self, platform: Platform) -> Option<&PlatformSettings> {
+        match platform {
+            Platform::Steam => Some(&self.steam),
+            Platform::Program(id) => self.program(id).map(|it| &it.settings),
+        }
+    }
+
+    /// Finds what runs on the platforms that are turned on. `programs` has the file names of all
+    /// running programs in lowercase.
+    pub fn find_running(&self, steam: Option<SteamId>, programs: &HashSet<String>) -> Running {
+        let runs = |platform: &&ProgramPlatform| {
+            let mut names = platform.programs.iter();
+            platform.settings.enabled && names.any(|name| programs.contains(&name.to_lowercase()))
+        };
+        let programs = self.programs.iter().filter(runs);
+        Running {
+            steam: steam.filter(|_| self.steam.enabled),
+            programs: programs.map(|platform| platform.id).collect(),
+        }
+    }
+
+    /// Leaves out the games that must not turn the controllers on.
+    pub fn without_exceptions(&self, running: Running) -> Running {
+        Running {
+            steam: running
+                .steam
+                .filter(|id| !self.steam_exceptions.contains(id)),
+            ..running
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(from = "SavedSettings")]
 pub struct Settings {
     pub players: [Player; PLAYERS],
-    #[serde(default)]
     pub options: Options,
+    pub platforms: Platforms,
+}
+
+/// The settings file. Older versions of the app did not write everything.
+#[derive(Deserialize)]
+struct SavedSettings {
+    players: [Player; PLAYERS],
+    #[serde(default)]
+    options: Options,
+    #[serde(default)]
+    platforms: SavedPlatforms,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct SavedPlatforms {
+    steam: Option<PlatformSettings>,
+    steam_exceptions: BTreeSet<SteamId>,
+    programs: Option<Vec<ProgramPlatform>>,
+    /// Version 0.2 had only this one besides Steam.
+    xemu: Option<PlatformSettings>,
+}
+
+impl From<SavedSettings> for Settings {
+    fn from(saved: SavedSettings) -> Self {
+        let SavedSettings {
+            players,
+            options,
+            platforms: saved,
+        } = saved;
+        let or_off =
+            |settings: Option<_>| settings.unwrap_or_else(|| PlatformSettings::off(&players));
+        let platforms = Platforms {
+            steam: or_off(saved.steam),
+            steam_exceptions: saved.steam_exceptions,
+            programs: saved.programs.unwrap_or_else(|| {
+                vec![ProgramPlatform {
+                    id: Uuid::new_v4(),
+                    name: "Xemu".to_owned(),
+                    programs: vec!["xemu.exe".to_owned()],
+                    settings: or_off(saved.xemu),
+                }]
+            }),
+        };
+        Self {
+            players,
+            options,
+            platforms,
+        }
+    }
 }
 
 /// Everything the interface shows.
@@ -106,12 +251,17 @@ impl Store {
         sort(&mut profiles);
 
         let path = settings_path(&folder);
-        let settings = read_json::<Settings>(&path)?.unwrap_or_else(|| Settings {
-            players: std::array::from_fn(|index| Player {
+        let settings = read_json::<Settings>(&path)?.unwrap_or_else(|| {
+            let players = std::array::from_fn(|index| Player {
                 enabled: index == 0,
                 profile_id: profiles[index % profiles.len()].id,
-            }),
-            options: Options::default(),
+            });
+            SavedSettings {
+                players,
+                options: Options::default(),
+                platforms: SavedPlatforms::default(),
+            }
+            .into()
         });
         let mut store = Self {
             folder,
@@ -127,10 +277,16 @@ impl Store {
         &self.library
     }
 
-    /// The profile of each player who takes part.
-    pub fn active_profiles(&self) -> [Option<Profile>; PLAYERS] {
+    /// The profile of each player who takes part, on a platform or else on the players page.
+    /// Nobody takes part on a platform that was removed.
+    pub fn active_profiles(&self, platform: Option<Platform>) -> [Option<Profile>; PLAYERS] {
+        let settings = &self.library.settings;
+        let players = match platform {
+            None => Some(&settings.players),
+            Some(platform) => settings.platforms.settings(platform).map(|it| &it.players),
+        };
         std::array::from_fn(|index| {
-            let player = &self.library.settings.players[index];
+            let player = &players?[index];
             let mut profiles = self.library.profiles.iter();
             profiles
                 .find(|profile| player.enabled && profile.id == player.profile_id)
@@ -140,7 +296,7 @@ impl Store {
 
     /// Makes an empty profile, or a copy of the profile `from`.
     pub fn create(&mut self, name: &str, from: Option<Uuid>) -> Result<Uuid> {
-        let name = self.check_name(name, None)?;
+        let name = self.check_profile_name(name, None)?;
         let mut profile = Profile::new(name, Bindings::new());
         if let Some(from) = from {
             let source = self.find(from)?;
@@ -155,7 +311,7 @@ impl Store {
     }
 
     pub fn rename(&mut self, id: Uuid, name: &str) -> Result<()> {
-        let name = self.check_name(name, Some(id))?;
+        let name = self.check_profile_name(name, Some(id))?;
         self.change(id, |profile| profile.name = name)?;
         sort(&mut self.library.profiles);
         Ok(())
@@ -194,6 +350,78 @@ impl Store {
         self.save_settings(settings)
     }
 
+    pub fn set_platform(&mut self, platform: Platform, changed: PlatformSettings) -> Result<()> {
+        for player in &changed.players {
+            self.find(player.profile_id)?;
+        }
+        let mut settings = self.library.settings.clone();
+        *match platform {
+            Platform::Steam => &mut settings.platforms.steam,
+            Platform::Program(id) => &mut settings.platforms.program_mut(id)?.settings,
+        } = changed;
+        self.save_settings(settings)
+    }
+
+    /// Adds a platform that is on, with the players of the players page.
+    pub fn add_platform(&mut self, name: &str, programs: &[String]) -> Result<Uuid> {
+        let id = Uuid::new_v4();
+        let added = ProgramPlatform {
+            id,
+            name: self.check_platform_name(name, None)?,
+            programs: clean_programs(programs)?,
+            settings: PlatformSettings {
+                enabled: true,
+                players: self.library.settings.players.clone(),
+            },
+        };
+        let mut settings = self.library.settings.clone();
+        settings.platforms.programs.push(added);
+        sort_platforms(&mut settings.platforms.programs);
+        self.save_settings(settings)?;
+        Ok(id)
+    }
+
+    /// Changes the name and the programs of a platform. Its players stay.
+    pub fn edit_platform(&mut self, id: Uuid, name: &str, programs: &[String]) -> Result<()> {
+        let mut settings = self.library.settings.clone();
+        let platform = settings.platforms.program_mut(id)?;
+        platform.name = self.check_platform_name(name, Some(id))?;
+        platform.programs = clean_programs(programs)?;
+        sort_platforms(&mut settings.platforms.programs);
+        self.save_settings(settings)
+    }
+
+    pub fn remove_platform(&mut self, id: Uuid) -> Result<()> {
+        let mut settings = self.library.settings.clone();
+        settings.platforms.program_mut(id)?;
+        settings
+            .platforms
+            .programs
+            .retain(|platform| platform.id != id);
+        self.save_settings(settings)
+    }
+
+    fn check_platform_name(&self, name: &str, renamed: Option<Uuid>) -> Result<String> {
+        let programs = self.library.settings.platforms.programs.iter();
+        let others = programs.filter(|platform| Some(platform.id) != renamed);
+        check_name(
+            name,
+            others.map(|platform| platform.name.as_str()).chain([STEAM]),
+        )
+    }
+
+    /// An exception never turns the controllers on.
+    pub fn set_steam_exception(&mut self, id: SteamId, is_exception: bool) -> Result<()> {
+        let mut settings = self.library.settings.clone();
+        let exceptions = &mut settings.platforms.steam_exceptions;
+        if is_exception {
+            exceptions.insert(id);
+        } else {
+            exceptions.remove(&id);
+        }
+        self.save_settings(settings)
+    }
+
     pub fn set_options(&mut self, options: Options) -> Result<()> {
         self.save_settings(Settings {
             options,
@@ -226,27 +454,25 @@ impl Store {
         Ok(())
     }
 
-    fn check_name(&self, name: &str, renamed: Option<Uuid>) -> Result<String> {
-        let name = name.trim();
-        if name.is_empty() {
-            return Err(StoreError::EmptyName);
-        }
-        if name.chars().count() > LONGEST_NAME {
-            return Err(StoreError::LongName);
-        }
-        let taken = self.library.profiles.iter().any(|profile| {
-            Some(profile.id) != renamed && profile.name.to_lowercase() == name.to_lowercase()
-        });
-        if taken {
-            Err(StoreError::NameTaken(name.to_owned()))
-        } else {
-            Ok(name.to_owned())
-        }
+    fn check_profile_name(&self, name: &str, renamed: Option<Uuid>) -> Result<String> {
+        let others = self
+            .library
+            .profiles
+            .iter()
+            .filter(|profile| Some(profile.id) != renamed);
+        check_name(name, others.map(|profile| profile.name.as_str()))
     }
 
     fn replace_missing_profiles(&mut self) {
         let Library { profiles, settings } = &mut self.library;
-        for player in &mut settings.players {
+        let Platforms {
+            steam, programs, ..
+        } = &mut settings.platforms;
+        let programs = programs
+            .iter_mut()
+            .flat_map(|platform| &mut platform.settings.players);
+        let players = settings.players.iter_mut();
+        for player in players.chain(&mut steam.players).chain(programs) {
             if !profiles
                 .iter()
                 .any(|profile| profile.id == player.profile_id)
@@ -259,6 +485,53 @@ impl Store {
 
 fn sort(profiles: &mut [Profile]) {
     profiles.sort_by_key(|profile| profile.name.to_lowercase());
+}
+
+fn sort_platforms(platforms: &mut [ProgramPlatform]) {
+    platforms.sort_by_key(|platform| platform.name.to_lowercase());
+}
+
+fn check_name<'a>(name: &str, mut others: impl Iterator<Item = &'a str>) -> Result<String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(StoreError::EmptyName);
+    }
+    if name.chars().count() > LONGEST_NAME {
+        return Err(StoreError::LongName);
+    }
+    if others.any(|other| other.to_lowercase() == name.to_lowercase()) {
+        return Err(StoreError::NameTaken(name.to_owned()));
+    }
+    Ok(name.to_owned())
+}
+
+/// Makes file names of what people type, which may be a whole path or a name without `.exe`.
+fn clean_programs(programs: &[String]) -> Result<Vec<String>> {
+    let mut clean: Vec<String> = Vec::new();
+    for program in programs {
+        // Windows copies a path with quotes.
+        let path = program.trim().trim_matches('"');
+        let name = path.rsplit(['\\', '/']).next().unwrap_or_default().trim();
+        let lowercase = name.to_lowercase();
+        let stem = lowercase.strip_suffix(".exe");
+        if stem.unwrap_or(&lowercase).is_empty() {
+            continue;
+        }
+        let name = match stem {
+            Some(_) => name.to_owned(),
+            None => format!("{name}.exe"),
+        };
+        if !clean
+            .iter()
+            .any(|known| known.to_lowercase() == name.to_lowercase())
+        {
+            clean.push(name);
+        }
+    }
+    if clean.is_empty() {
+        return Err(StoreError::NoPrograms);
+    }
+    Ok(clean)
 }
 
 fn settings_path(folder: &Path) -> PathBuf {
@@ -354,7 +627,7 @@ mod tests {
         for (player, profile) in settings.players.iter().zip(&store.library().profiles) {
             assert_eq!(player.profile_id, profile.id);
         }
-        let active = store.active_profiles();
+        let active = store.active_profiles(None);
         assert!(active[0].is_some() && active[1..].iter().all(Option::is_none));
     }
 
@@ -383,15 +656,222 @@ mod tests {
             close_to_tray: false,
         };
         store.set_options(options).unwrap();
+        let xemu = store.library().settings.platforms.programs[0].clone();
+        let mut changed = xemu.settings;
+        changed.enabled = true;
+        changed.players[3] = Player {
+            enabled: true,
+            profile_id: id,
+        };
+        store
+            .set_platform(Platform::Program(xemu.id), changed)
+            .unwrap();
+        store.set_steam_exception(730, true).unwrap();
+        store
+            .add_platform("PCSX2", &["pcsx2-qt.exe".to_owned()])
+            .unwrap();
 
         let again = open(&folder);
         assert_eq!(again.library(), store.library());
         assert_eq!(names(&again)[0], "Karts");
-        let active = again.active_profiles()[2].clone().unwrap();
+        let active = again.active_profiles(None)[2].clone().unwrap();
         assert_eq!(
             (active.bindings, active.tuning),
             (profile.bindings, profile.tuning)
         );
+    }
+
+    #[test]
+    fn settings_from_the_first_version_are_kept() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut store = open(&folder);
+        let mut player = store.library().settings.players[1].clone();
+        player.enabled = true;
+        store.set_player(1, player).unwrap();
+        let options = Options {
+            block_keys: false,
+            ..Options::default()
+        };
+        store.set_options(options.clone()).unwrap();
+        let players = store.library().settings.players.clone();
+
+        rewrite_settings(&folder, |saved| {
+            saved.remove("platforms").unwrap();
+        });
+
+        let again = open(&folder);
+        let settings = &again.library().settings;
+        assert_eq!((&settings.players, &settings.options), (&players, &options));
+        let platforms = &settings.platforms;
+        assert_eq!(platforms.steam, PlatformSettings::off(&players));
+        assert_eq!(platforms.programs.len(), 1);
+        assert_eq!(platforms.programs[0].name, "Xemu");
+        assert_eq!(
+            platforms.programs[0].settings,
+            PlatformSettings::off(&players)
+        );
+        // The new platform must not get another id at each start.
+        assert_eq!(open(&folder).library(), again.library());
+    }
+
+    #[test]
+    fn platforms_from_the_second_version_are_kept() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = open(&folder);
+        let players = store.library().settings.players.clone();
+        let mut xemu = PlatformSettings::off(&players);
+        xemu.enabled = true;
+        xemu.players[2].enabled = true;
+        rewrite_settings(&folder, |saved| {
+            let platforms = serde_json::json!({
+                "steam": PlatformSettings::off(&players),
+                "xemu": xemu,
+                "steamExceptions": [730],
+            });
+            saved.insert("platforms".to_owned(), platforms);
+        });
+
+        let again = open(&folder);
+        let platforms = &again.library().settings.platforms;
+        assert_eq!(platforms.steam_exceptions, BTreeSet::from([730]));
+        assert_eq!(platforms.programs[0].programs, ["xemu.exe"]);
+        assert_eq!(platforms.programs[0].settings, xemu);
+    }
+
+    /// Changes the file like another version of the app would write it.
+    fn rewrite_settings(
+        folder: &tempfile::TempDir,
+        edit: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
+    ) {
+        let path = settings_path(folder.path());
+        let mut saved = read_json::<serde_json::Value>(&path).unwrap().unwrap();
+        edit(saved.as_object_mut().unwrap());
+        write_json(&path, &saved).unwrap();
+    }
+
+    #[test]
+    fn platforms_can_be_added_changed_and_removed() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut store = open(&folder);
+        let typed = [
+            r#""D:\Emulators\PCSX2\pcsx2-qt.exe""#,
+            " PCSX2 ",
+            "pcsx2.EXE",
+            "",
+            ".exe",
+        ]
+        .map(str::to_owned);
+        let id = store.add_platform(" PCSX2 ", &typed).unwrap();
+        let platform = |store: &Store| {
+            let platforms = &store.library().settings.platforms;
+            platforms.program(id).unwrap().clone()
+        };
+        let added = platform(&store);
+        assert_eq!(added.name, "PCSX2");
+        assert_eq!(added.programs, ["pcsx2-qt.exe", "PCSX2.exe"]);
+        assert!(added.settings.enabled);
+        assert_eq!(added.settings.players, store.library().settings.players);
+
+        let program = ["a.exe".to_owned()];
+        for taken in ["pcsx2", "XEMU", "steam"] {
+            let result = store.add_platform(taken, &program);
+            assert!(matches!(result, Err(StoreError::NameTaken(_))));
+        }
+        let result = store.add_platform("Empty", &[" ".to_owned()]);
+        assert!(matches!(result, Err(StoreError::NoPrograms)));
+
+        store.edit_platform(id, "pcsx2", &program).unwrap();
+        let edited = platform(&store);
+        assert_eq!(
+            (edited.name.as_str(), edited.programs),
+            ("pcsx2", program.to_vec())
+        );
+        assert_eq!(edited.settings, added.settings);
+        assert_eq!(open(&folder).library(), store.library());
+
+        let active = |store: &Store| {
+            let profiles = store.active_profiles(Some(Platform::Program(id)));
+            profiles.iter().flatten().count()
+        };
+        assert_eq!(active(&store), 1);
+        store.remove_platform(id).unwrap();
+        assert_eq!(active(&store), 0);
+        let gone = [
+            store.remove_platform(id),
+            store.edit_platform(id, "b", &program),
+            store.set_platform(Platform::Program(id), added.settings),
+        ];
+        for result in gone {
+            assert!(matches!(result, Err(StoreError::NoSuchPlatform)));
+        }
+    }
+
+    #[test]
+    fn each_platform_has_its_own_players() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut store = open(&folder);
+        let mut steam = store.library().settings.platforms.steam.clone();
+        for player in &mut steam.players {
+            player.enabled = true;
+        }
+        store.set_platform(Platform::Steam, steam.clone()).unwrap();
+        let xemu = Platform::Program(store.library().settings.platforms.programs[0].id);
+        let count = |platform| store.active_profiles(platform).iter().flatten().count();
+        assert_eq!(count(None), 1);
+        assert_eq!(count(Some(Platform::Steam)), 4);
+        assert_eq!(count(Some(xemu)), 1);
+
+        steam.players[0].profile_id = Uuid::new_v4();
+        assert!(matches!(
+            store.set_platform(Platform::Steam, steam),
+            Err(StoreError::NoSuchProfile)
+        ));
+    }
+
+    #[test]
+    fn only_games_of_enabled_platforms_are_found() {
+        let folder = tempfile::tempdir().unwrap();
+        let mut store = open(&folder);
+        let xemu = store.library().settings.platforms.programs[0].id;
+        let programs = HashSet::from(["explorer.exe".to_owned(), "xemu.exe".to_owned()]);
+        let find = |store: &Store| {
+            let platforms = &store.library().settings.platforms;
+            platforms.find_running(Some(730), &programs)
+        };
+        assert_eq!(find(&store), Running::default());
+
+        for platform in [Platform::Steam, Platform::Program(xemu)] {
+            let platforms = &store.library().settings.platforms;
+            let mut settings = platforms.settings(platform).unwrap().clone();
+            settings.enabled = true;
+            store.set_platform(platform, settings).unwrap();
+        }
+        // The case of a file name means nothing to Windows.
+        store
+            .edit_platform(xemu, "Xemu", &["XEMU.exe".to_owned()])
+            .unwrap();
+        store
+            .add_platform("Closed", &["closed.exe".to_owned()])
+            .unwrap();
+        let running = Running {
+            steam: Some(730),
+            programs: vec![xemu],
+        };
+        assert_eq!(find(&store), running);
+
+        let allowed = |store: &Store| {
+            let platforms = &store.library().settings.platforms;
+            platforms.without_exceptions(running.clone())
+        };
+        assert_eq!(allowed(&store), running);
+        store.set_steam_exception(730, true).unwrap();
+        let without_steam = Running {
+            steam: None,
+            ..running.clone()
+        };
+        assert_eq!(allowed(&store), without_steam);
+        store.set_steam_exception(730, false).unwrap();
+        assert_eq!(allowed(&store), running);
     }
 
     #[test]
@@ -438,10 +918,13 @@ mod tests {
         let id = store.library().profiles[0].id;
         store.delete(id).unwrap();
         assert_eq!(names(&store), ["Player 2", "Player 3", "Player 4"]);
-        assert_eq!(
-            store.library().settings.players[0].profile_id,
-            store.library().profiles[0].id
-        );
+        let Settings {
+            players, platforms, ..
+        } = &store.library().settings;
+        let xemu = &platforms.programs[0].settings;
+        for players in [players, &platforms.steam.players, &xemu.players] {
+            assert_eq!(players[0].profile_id, store.library().profiles[0].id);
+        }
         assert_eq!(open(&folder).library(), store.library());
         assert!(matches!(store.delete(id), Err(StoreError::NoSuchProfile)));
 

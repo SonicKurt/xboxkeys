@@ -9,6 +9,8 @@ mod app;
 mod commands;
 #[cfg(windows)]
 mod tray;
+#[cfg(windows)]
+mod watch;
 
 #[cfg(windows)]
 pub use app::run;

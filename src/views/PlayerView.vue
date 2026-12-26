@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import { ChevronDown, Copy, Eraser, Pencil, Plus, Trash2, Users } from "@lucide/vue";
+import { ChevronDown, Copy, Eraser, Gamepad2, Pencil, Plus, Trash2, Users } from "@lucide/vue";
 import { cn } from "cn";
 import { computed, onBeforeUnmount, provide, watch } from "vue";
-import { useRouter } from "vue-router";
+import { RouterLink, useRouter } from "vue-router";
 import { padKey } from "@/components/pad/context";
 import PadLayout from "@/components/pad/PadLayout.vue";
 import TuningPanel from "@/components/pad/TuningPanel.vue";
+import ProfileSelect from "@/components/profiles/ProfileSelect.vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useEmulation } from "@/composables/useEmulation";
@@ -24,7 +24,7 @@ import { playerDots, playerList } from "@/lib/players";
 const props = defineProps<{ index: number }>();
 
 const router = useRouter();
-const { profiles, players, profileOf, editProfile, setPlayer, loadPreset } = useLibrary();
+const { profiles, players, profileOf, platformName, editProfile, setPlayer, loadPreset } = useLibrary();
 const { status, pads } = useEmulation();
 const { cancel } = useRecorder();
 const { open } = useProfileDialogs();
@@ -53,12 +53,13 @@ const usedBy = computed(() => {
 
 provide(padKey, {
   profile,
-  state: computed(() => pads.value[props.index] ?? null),
+  // While a platform has the controllers, this player may have another profile there.
+  state: computed(() => (status.value.platform ? null : (pads.value[props.index] ?? null))),
   usedBy,
 });
 
 const place = computed(() => {
-  if (!status.value.running || !player.value.enabled) return null;
+  if (!status.value.running || status.value.platform || !player.value.enabled) return null;
   const slot = status.value.slots[props.index];
   return slot === null || slot === undefined ? "Connecting" : `Controller ${slot + 1} in games`;
 });
@@ -89,16 +90,12 @@ onBeforeUnmount(cancel);
     </div>
     <div class="flex items-center gap-2">
       <Label for="profile">Profile</Label>
-      <Select
+      <ProfileSelect
+        id="profile"
+        class="w-52"
         :model-value="player.profileId"
-        @update:model-value="setPlayer(index, { profileId: $event as string })"
-      >
-        <!-- The name is given here, because the list does not notice a rename. -->
-        <SelectTrigger id="profile" class="w-52"><SelectValue>{{ profile.name }}</SelectValue></SelectTrigger>
-        <SelectContent>
-          <SelectItem v-for="{ id, name } in profiles" :key="id" :value="id">{{ name }}</SelectItem>
-        </SelectContent>
-      </Select>
+        @update:model-value="setPlayer(index, { profileId: $event })"
+      />
       <Button variant="outline" size="sm" @click="open({ kind: 'create', player: index })"><Plus />New</Button>
       <Button variant="outline" size="sm" @click="open({ kind: 'rename', profile })"><Pencil />Rename</Button>
       <Button variant="outline" size="sm" @click="open({ kind: 'duplicate', profile, player: index })">
@@ -110,6 +107,16 @@ onBeforeUnmount(cancel);
     </div>
     <Badge v-if="place" variant="secondary" class="ml-auto">{{ place }}</Badge>
   </div>
+
+  <Alert v-if="status.platform">
+    <Gamepad2 />
+    <AlertDescription>
+      <p>
+        {{ platformName(status.platform) }} turned the controllers on, with the players from the
+        <RouterLink to="/platforms" class="text-foreground underline underline-offset-4">Platforms</RouterLink> page.
+      </p>
+    </AlertDescription>
+  </Alert>
 
   <Alert v-if="player.enabled && sameProfile.length">
     <Users />
