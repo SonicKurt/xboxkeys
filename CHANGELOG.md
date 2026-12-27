@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/SonicKurt/xboxkeys/compare/v0.3.1...v0.4.0) (2026-12-27)
+
+### Features
+
+* let several keys together press a button ([63ccdcd](https://github.com/SonicKurt/xboxkeys/commit/63ccdcd4356d973a181aa279921037ba1cfeb307))
+* switch the left stick to a D-pad with a combination ([8b093f0](https://github.com/SonicKurt/xboxkeys/commit/8b093f0b6637a90272f71172c92889f4addfc47c))
+
 ## 0.3.1 (2026-12-26)
 
 The first release.
