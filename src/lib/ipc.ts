@@ -22,6 +22,8 @@ export interface Tuning {
   mouseSensitivity: number;
   mouseDeadzone: number;
   mouseInvertY: boolean;
+  /** Allows the control `stickSwitch`, which lets the left stick keys press the D-pad. */
+  stickSwitch: boolean;
 }
 
 export interface Profile {

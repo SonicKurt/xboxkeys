@@ -135,7 +135,7 @@ pub struct Combos {
 impl Combos {
     /// Looks at the held inputs again. `now` is a time that only goes forward.
     pub fn update(&mut self, profile: &Profile, is_held: impl Fn(Input) -> bool, now: Duration) {
-        let all = || profile.bindings.values().flatten();
+        let all = || profile.combos();
         let held: Vec<&Combo> = all()
             .filter(|combo| combo.0.iter().all(|input| is_held(*input)))
             .collect();
@@ -178,8 +178,8 @@ impl Combos {
     }
 
     pub fn is_on(&self, profile: &Profile, control: Control) -> bool {
-        let combos = profile.bindings.get(&control);
-        combos.is_some_and(|combos| combos.iter().any(|combo| self.on.contains(combo)))
+        let mut combos = profile.combos_of(control).iter();
+        combos.any(|combo| self.on.contains(combo))
     }
 
     /// Whether `update` can give something else later, without another press or release.

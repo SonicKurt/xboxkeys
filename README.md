@@ -148,6 +148,19 @@ press the two buttons at the same time, and let go. The buttons must reach Windo
   Choose buttons that do not need to be quick. All other buttons are as fast as before.
 - Three or more also work. The largest combination that you hold wins.
 
+### Use the left stick as a D-pad
+
+The menus of some games accept only the D-pad. If your keys or your joystick are mapped to the left stick, you can
+switch them to the D-pad and back during a game:
+
+1. On the **Players** page, under **Sticks and triggers**, turn on **Switch left stick to D-pad**.
+2. Click the button below it, press two or more buttons together, for example **Back** and **Y**, and let go.
+3. In the game, press them together. Now the left stick keys press only the D-pad. Press them again to switch back.
+
+- The game gets the stick or the D-pad, never both. xboxkeys cannot know which one a game needs, so you switch it.
+- Each player switches only their own controller. It starts as the left stick each time the controllers turn on.
+- Mouse movement on the left stick does not change.
+
 ### Ready-made keys
 
 New installations have the first set for Player 1 and the second set for Player 2. The profiles of Players 3 and 4
@@ -291,6 +304,9 @@ too.
 Many keyboards can report only a few keys at the same time, and four players reach that quickly. Try keys that are
 further apart, or a keyboard with "n-key rollover".
 
+**The joystick does nothing in a menu.**
+The menu may accept only the D-pad. See [Use the left stick as a D-pad](#use-the-left-stick-as-a-d-pad).
+
 **The game sees fewer than four controllers, or the players are mixed up.**
 Windows shows games at most four Xbox controllers, and real ones count too. Unplug them, then stop and start. The
 **Players** page shows which controller each player is.
@@ -406,18 +422,20 @@ The automatic checks do not cover the hooks, the driver or the tray. Test these 
 4. Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd>. The controllers disappear.
 5. Click **LB** on the **Players** page, and press two mapped keys together. Start, and hold both. The drawing shows only
    LB. Tap each key on its own, and it still works.
-6. Set mouse movement to the right stick, start, and move the mouse. The drawing follows.
-7. Close the window. The tray icon stays, and the controllers stay on.
-8. Run each command line option, with the app open and with it closed.
-9. Turn on **Start with Windows** and **Open in the system tray**, and sign in again.
-10. Under **Platforms**, add an emulator from the list, and a custom platform with **Choose file**. Close the window.
+6. Turn on **Switch left stick to D-pad**, and set a combination. Start, press it, and push the left stick. The drawing
+   shows the D-pad. Press it again, and the drawing shows the stick.
+7. Set mouse movement to the right stick, start, and move the mouse. The drawing follows.
+8. Close the window. The tray icon stays, and the controllers stay on.
+9. Run each command line option, with the app open and with it closed.
+10. Turn on **Start with Windows** and **Open in the system tray**, and sign in again.
+11. Under **Platforms**, add an emulator from the list, and a custom platform with **Choose file**. Close the window.
     Open each program, and `joy.cpl` lists the controllers. Close it, and they disappear after a few seconds.
-11. Turn on **Steam** and open a game. The page shows its name, and the controllers work. Press
+12. Turn on **Steam** and open a game. The page shows its name, and the controllers work. Press
     <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd>, and they stay off until you open the game again. Do the same with
     an emulator. Close it and open it again as fast as you can, and the controllers are back.
-12. Switch that game off in the list and open it. The keyboard works normally.
-13. Install the new version over the last one. The profiles and settings are still there.
-14. Uninstall the driver in **Settings**. It says **Not installed**.
+13. Switch that game off in the list and open it. The keyboard works normally.
+14. Install the new version over the last one. The profiles and settings are still there.
+15. Uninstall the driver in **Settings**. It says **Not installed**.
 
 ## Credits and licenses
 

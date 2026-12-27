@@ -27,6 +27,7 @@ const names = {
   rightStickLeft: "Left",
   rightStickRight: "Right",
   limiter: "Analog limiter",
+  stickSwitch: "Combination",
 } as const;
 
 export type Control = keyof typeof names;

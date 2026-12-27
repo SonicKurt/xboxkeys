@@ -2,6 +2,7 @@
 import { TriangleAlert } from "@lucide/vue";
 import { cn } from "cn";
 import { computed, inject } from "vue";
+import { toast } from "vue-sonner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useLibrary } from "@/composables/useLibrary";
 import { useRecorder } from "@/composables/useRecorder";
@@ -29,12 +30,17 @@ const conflicts = computed(() =>
 function start(event: MouseEvent) {
   const { id } = profile.value;
   const add = event.shiftKey;
-  void record(props.control, (combo) =>
+  void record(props.control, (combo) => {
+    // A single key would switch the stick by accident.
+    if (props.control === "stickSwitch" && inputsOf(combo).length < 2) {
+      toast.error("Press two or more buttons together.");
+      return;
+    }
     editProfile(id, ({ bindings }) => {
       const others = add ? (bindings[props.control] ?? []).filter((other) => other !== combo) : [];
       bindings[props.control] = [...others, combo];
-    }),
-  );
+    });
+  });
 }
 
 function clear() {

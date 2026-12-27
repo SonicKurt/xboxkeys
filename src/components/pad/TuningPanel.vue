@@ -5,6 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { useLibrary } from "@/composables/useLibrary";
 import type { MouseStick, Tuning } from "@/lib/ipc";
+import BindingButton from "./BindingButton.vue";
 import { padKey } from "./context";
 import PercentSlider from "./PercentSlider.vue";
 
@@ -42,6 +43,21 @@ const change = (values: Partial<Tuning>, keep = true) =>
         :value="tuning.limiterRange"
         @change="(limiterRange, keep) => change({ limiterRange }, keep)"
       />
+      <div class="flex items-center justify-between">
+        <Label for="stick-switch">Switch left stick to D-pad</Label>
+        <Switch
+          id="stick-switch"
+          :model-value="tuning.stickSwitch"
+          @update:model-value="change({ stickSwitch: $event })"
+        />
+      </div>
+      <div v-if="tuning.stickSwitch" class="grid gap-2">
+        <BindingButton control="stickSwitch" />
+        <p class="text-muted-foreground text-xs">
+          Click it, then press two or more buttons together. Use them during a game to turn the left stick into a D-pad,
+          and again to turn it back.
+        </p>
+      </div>
     </section>
 
     <section class="bg-card grid content-start gap-5 rounded-xl border p-4">

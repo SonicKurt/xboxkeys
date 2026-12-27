@@ -38,6 +38,9 @@ pub enum Control {
     RightStickRight,
     /// While held, both sticks move only part of the way.
     Limiter,
+    /// Lets the keys of the left stick press the D-pad, until it is pressed again. Always a
+    /// combination, and it works only if the tuning allows it.
+    StickSwitch,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,6 +65,8 @@ pub struct Tuning {
     /// The smallest push from the mouse, to get past the part of the stick that a game ignores.
     pub mouse_deadzone: u8,
     pub mouse_invert_y: bool,
+    /// Allows `Control::StickSwitch`.
+    pub stick_switch: bool,
 }
 
 impl Default for Tuning {
@@ -75,6 +80,7 @@ impl Default for Tuning {
             mouse_sensitivity: 50,
             mouse_deadzone: 20,
             mouse_invert_y: false,
+            stick_switch: false,
         }
     }
 }
@@ -118,14 +124,33 @@ impl Profile {
         }
     }
 
+    fn uses(&self, control: Control) -> bool {
+        control != Control::StickSwitch || self.tuning.stick_switch
+    }
+
+    /// Everything that can press a control now.
+    pub fn combos(&self) -> impl Iterator<Item = &Combo> {
+        let used = self.bindings.iter().filter(|it| self.uses(*it.0));
+        used.flat_map(|(_, combos)| combos)
+    }
+
+    /// What can press this control now.
+    pub fn combos_of(&self, control: Control) -> &[Combo] {
+        let combos = self.bindings.get(&control);
+        combos.map_or(&[], |it| if self.uses(control) { it } else { &[] })
+    }
+
     pub fn inputs(&self) -> impl Iterator<Item = Input> {
-        let combos = self.bindings.values().flatten();
-        combos.flat_map(|combo| combo.inputs().iter().copied())
+        self.combos()
+            .flat_map(|combo| combo.inputs().iter().copied())
     }
 
     /// Repairs values that the app itself would never write.
     pub fn normalize(&mut self) {
         self.tuning.clamp();
+        if let Some(combos) = self.bindings.get_mut(&Control::StickSwitch) {
+            combos.retain(|combo| combo.inputs().len() > 1);
+        }
         for combos in self.bindings.values_mut() {
             let mut seen = Vec::with_capacity(combos.len());
             combos.retain(|combo| {
@@ -246,6 +271,41 @@ mod tests {
         assert_eq!(json["bindings"]["a"][0], "key:2+key:3");
         assert_eq!(json["tuning"]["mouseStick"], "none");
         assert_eq!(serde_json::from_value::<Profile>(json).unwrap(), profile);
+    }
+
+    #[test]
+    fn a_profile_from_an_older_version_has_no_stick_switch() {
+        let profile = Profile::new("Test", Preset::Wasd.bindings());
+        let mut json = serde_json::to_value(&profile).unwrap();
+        let tuning = json["tuning"].as_object_mut().unwrap();
+        assert_eq!(tuning.remove("stickSwitch"), Some(false.into()));
+        assert_eq!(serde_json::from_value::<Profile>(json).unwrap(), profile);
+    }
+
+    #[test]
+    fn the_stick_switch_is_a_combination_and_counts_only_if_allowed() {
+        let [one, two] = [1, 2].map(Input::Key);
+        let both = Combo::new(vec![one, two]).unwrap();
+        let mut profile = Profile::new("Test", Bindings::new());
+        profile
+            .bindings
+            .insert(Control::StickSwitch, vec![one.into(), both.clone()]);
+        profile.normalize();
+        assert_eq!(
+            profile.bindings[&Control::StickSwitch],
+            std::slice::from_ref(&both)
+        );
+
+        assert_eq!(profile.inputs().count(), 0);
+        assert!(profile.combos_of(Control::StickSwitch).is_empty());
+        profile.tuning.stick_switch = true;
+        assert_eq!(profile.inputs().collect::<Vec<_>>(), [one, two]);
+        assert_eq!(profile.combos_of(Control::StickSwitch), [both]);
+
+        let single = vec![one.into()];
+        profile.bindings.insert(Control::StickSwitch, single);
+        profile.normalize();
+        assert!(profile.bindings.is_empty());
     }
 
     #[test]

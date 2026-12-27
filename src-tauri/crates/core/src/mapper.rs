@@ -1,9 +1,11 @@
-//! Turns pressed controls and mouse movement into the state of a controller.
+//! Turns held keys and mouse movement into the state of a controller.
 
 use std::time::Duration;
 
 use serde::Serialize;
 
+use crate::combo::Combos;
+use crate::input::Input;
 use crate::profile::{Control, MouseStick, Profile};
 
 /// The buttons of XInput, one bit each.
@@ -92,12 +94,63 @@ impl MouseSpeed {
     }
 }
 
-pub fn evaluate(profile: &Profile, on: impl Fn(Control) -> bool, mouse: MouseSpeed) -> PadState {
+/// Keeps what the controller of one player depends on besides the keys that are held now.
+#[derive(Debug, Default)]
+pub struct Mapper {
+    combos: Combos,
+    stick_is_dpad: bool,
+    switch_was_on: bool,
+}
+
+impl Mapper {
+    /// `now` is a time that only goes forward.
+    pub fn update(
+        &mut self,
+        profile: &Profile,
+        is_held: impl Fn(Input) -> bool,
+        mouse: MouseSpeed,
+        now: Duration,
+    ) -> PadState {
+        self.combos.update(profile, is_held, now);
+        let switch_is_on = self.combos.is_on(profile, Control::StickSwitch);
+        if switch_is_on && !self.switch_was_on {
+            self.stick_is_dpad = !self.stick_is_dpad;
+        }
+        self.switch_was_on = switch_is_on;
+        self.stick_is_dpad &= profile.tuning.stick_switch;
+
+        let on = |control| self.combos.is_on(profile, control);
+        evaluate(profile, on, self.stick_is_dpad, mouse)
+    }
+
+    /// Whether `update` can give something else later, without another press or release.
+    pub fn is_busy(&self) -> bool {
+        self.combos.is_busy()
+    }
+}
+
+fn evaluate(
+    profile: &Profile,
+    on: impl Fn(Control) -> bool,
+    stick_is_dpad: bool,
+    mouse: MouseSpeed,
+) -> PadState {
     let tuning = &profile.tuning;
+
+    let stick_presses = |button| {
+        let (towards, away) = match button {
+            Control::DpadUp => (Control::LeftStickUp, Control::LeftStickDown),
+            Control::DpadDown => (Control::LeftStickDown, Control::LeftStickUp),
+            Control::DpadLeft => (Control::LeftStickLeft, Control::LeftStickRight),
+            Control::DpadRight => (Control::LeftStickRight, Control::LeftStickLeft),
+            _ => return false,
+        };
+        stick_is_dpad && on(towards) && !on(away)
+    };
 
     let buttons = BUTTONS
         .iter()
-        .filter(|(control, _)| on(*control))
+        .filter(|(control, _)| on(*control) || stick_presses(*control))
         .fold(0, |buttons, (_, bit)| buttons | bit);
     let trigger = |control| {
         if on(control) {
@@ -112,11 +165,15 @@ pub fn evaluate(profile: &Profile, on: impl Fn(Control) -> bool, mouse: MouseSpe
     } else {
         1.0
     };
-    let stick = |directions: [Control; 4], range: u8, uses_mouse: bool| {
+    let stick = |directions: [Control; 4], uses_keys: bool, range: u8, uses_mouse: bool| {
         // Opposite directions cancel each other out.
         let axis = |plus, minus| f32::from(i8::from(on(plus)) - i8::from(on(minus)));
         let [up, down, left, right] = directions;
-        let keys = (axis(right, left), axis(up, down));
+        let keys = if uses_keys {
+            (axis(right, left), axis(up, down))
+        } else {
+            (0.0, 0.0)
+        };
         // Only the keys obey the limiter and the range. The mouse has its own sensitivity.
         let keys = to_circle(keys.0, keys.1, percent(range) * limit);
         let mouse = if uses_mouse {
@@ -129,11 +186,13 @@ pub fn evaluate(profile: &Profile, on: impl Fn(Control) -> bool, mouse: MouseSpe
     };
     let (left_x, left_y) = stick(
         LEFT_STICK,
+        !stick_is_dpad,
         tuning.left_stick_range,
         tuning.mouse_stick == MouseStick::Left,
     );
     let (right_x, right_y) = stick(
         RIGHT_STICK,
+        true,
         tuning.right_stick_range,
         tuning.mouse_stick == MouseStick::Right,
     );
@@ -184,8 +243,7 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
-    use crate::combo::Combos;
-    use crate::input::Input;
+    use crate::combo::Combo;
     use crate::profile::{Bindings, Preset};
 
     const TICK: Duration = Duration::from_millis(4);
@@ -196,9 +254,7 @@ mod tests {
     }
 
     fn hold(profile: &Profile, is_held: impl Fn(Input) -> bool, mouse: MouseSpeed) -> PadState {
-        let mut combos = Combos::default();
-        combos.update(profile, is_held, Duration::ZERO);
-        evaluate(profile, |control| combos.is_on(profile, control), mouse)
+        Mapper::default().update(profile, is_held, mouse, Duration::ZERO)
     }
 
     fn press(profile: &Profile, controls: &[Control]) -> PadState {
@@ -308,10 +364,131 @@ mod tests {
         }
     }
 
+    /// Plays with a profile where Back and Y together switch the stick to the D-pad.
+    struct Player {
+        profile: Profile,
+        mapper: Mapper,
+        mouse: MouseSpeed,
+        now: Duration,
+    }
+
+    impl Player {
+        fn new() -> Self {
+            let mut profile = wasd();
+            profile.tuning.stick_switch = true;
+            let switch = [Control::Back, Control::Y].map(|control| key(&profile, control));
+            let switch = Combo::new(switch.to_vec()).unwrap();
+            profile.bindings.insert(Control::StickSwitch, vec![switch]);
+            Self {
+                profile,
+                mapper: Mapper::default(),
+                mouse: MouseSpeed::default(),
+                now: Duration::ZERO,
+            }
+        }
+
+        /// Holds only these for a while, and gives the state at the end.
+        fn hold(&mut self, controls: &[Control]) -> PadState {
+            let held: HashSet<Input> = controls.iter().map(|c| key(&self.profile, *c)).collect();
+            let mut state = PadState::default();
+            for _ in 0..50 {
+                self.now += TICK;
+                let is_held = |input| held.contains(&input);
+                state = self
+                    .mapper
+                    .update(&self.profile, is_held, self.mouse, self.now);
+            }
+            state
+        }
+
+        fn switch(&mut self) {
+            assert_eq!(self.hold(&[Control::Back, Control::Y]), PadState::default());
+            assert_eq!(self.hold(&[]), PadState::default());
+        }
+    }
+
+    fn only_buttons(buttons: u16) -> PadState {
+        PadState {
+            buttons,
+            ..PadState::default()
+        }
+    }
+
+    #[test]
+    fn the_stick_becomes_a_dpad_and_back() {
+        use Control::*;
+
+        let mut player = Player::new();
+        assert_eq!(player.hold(&[LeftStickUp]).left_y, FULL);
+        player.switch();
+        for (held, buttons) in [
+            (vec![LeftStickUp], 0x0001),
+            (vec![LeftStickDown], 0x0002),
+            (vec![LeftStickLeft], 0x0004),
+            (vec![LeftStickRight], 0x0008),
+            (vec![LeftStickUp, LeftStickRight], 0x0009),
+            (vec![LeftStickLeft, LeftStickRight, LeftStickUp], 0x0001),
+            (vec![LeftStickUp, A], 0x1001),
+            (vec![DpadDown], 0x0002),
+        ] {
+            assert_eq!(player.hold(&held), only_buttons(buttons), "{held:?}");
+        }
+        assert_eq!(player.hold(&[RightStickUp]).right_y, FULL);
+
+        player.switch();
+        let state = player.hold(&[LeftStickUp]);
+        assert_eq!((state.buttons, state.left_y), (0, FULL));
+    }
+
+    #[test]
+    fn holding_the_switch_counts_once() {
+        let mut player = Player::new();
+        for _ in 0..5 {
+            let held = [Control::Back, Control::Y, Control::LeftStickUp];
+            assert_eq!(player.hold(&held), only_buttons(0x0001));
+        }
+        // Its buttons still work on their own.
+        player.hold(&[]);
+        assert_eq!(player.hold(&[Control::Y]), only_buttons(0x8000));
+        let state = player.hold(&[Control::LeftStickUp]);
+        assert_eq!(state, only_buttons(0x0001));
+    }
+
+    #[test]
+    fn without_the_setting_the_switch_does_nothing() {
+        let mut player = Player::new();
+        player.switch();
+        player.profile.tuning.stick_switch = false;
+        assert_eq!(player.hold(&[Control::LeftStickUp]).left_y, FULL);
+        let held = [Control::Back, Control::Y];
+        assert_eq!(player.hold(&held), only_buttons(0x8020));
+        assert_eq!(player.hold(&[Control::LeftStickUp]).left_y, FULL);
+        // Nothing to wait for, so its buttons act at once.
+        assert_eq!(press(&player.profile, &held), only_buttons(0x8020));
+
+        // Allowed again, it starts as the stick.
+        player.profile.tuning.stick_switch = true;
+        player.hold(&[]);
+        assert_eq!(player.hold(&[Control::LeftStickUp]).left_y, FULL);
+    }
+
+    #[test]
+    fn the_mouse_still_moves_a_switched_stick() {
+        let mut player = Player::new();
+        player.profile.tuning.mouse_stick = MouseStick::Left;
+        for _ in 0..50 {
+            player.mouse.advance(4, 0, TICK);
+        }
+        player.hold(&[Control::Back, Control::Y]);
+        let state = player.hold(&[Control::LeftStickUp]);
+        assert_eq!((state.buttons, state.left_y), (0x0001, 0));
+        assert!(state.left_x > 0, "{state:?}");
+    }
+
     fn with_mouse(stick: MouseStick, speed: MouseSpeed) -> PadState {
         let mut profile = wasd();
         profile.tuning.mouse_stick = stick;
-        evaluate(&profile, |_| false, speed)
+        hold(&profile, |_| false, speed)
     }
 
     #[test]

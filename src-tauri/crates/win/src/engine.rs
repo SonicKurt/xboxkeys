@@ -16,9 +16,8 @@ use windows::Win32::System::Threading::{
     SetThreadPriority, THREAD_PRIORITY_HIGHEST,
 };
 use xboxkeys_core::PLAYERS;
-use xboxkeys_core::combo::Combos;
 use xboxkeys_core::input::{Input, WheelDirection};
-use xboxkeys_core::mapper::{MouseSpeed, PadState, evaluate};
+use xboxkeys_core::mapper::{Mapper, MouseSpeed, PadState};
 use xboxkeys_core::profile::{MouseStick, Profile};
 use xboxkeys_core::wheel::WheelPulse;
 
@@ -59,7 +58,7 @@ pub struct Engine {
     players: Players,
     pads: [Option<Pad>; PLAYERS],
     held: HashSet<Input>,
-    combos: [Combos; PLAYERS],
+    mappers: [Mapper; PLAYERS],
     wheel: [WheelPulse; 4],
     mouse: MouseSpeed,
     began: Instant,
@@ -80,7 +79,7 @@ impl Engine {
             players: Default::default(),
             pads: Default::default(),
             held: HashSet::new(),
-            combos: Default::default(),
+            mappers: Default::default(),
             wheel: Default::default(),
             mouse: MouseSpeed::default(),
             began: now,
@@ -143,7 +142,7 @@ impl Engine {
         let pads = || self.pads.iter().flatten();
         if self.uses_mouse()
             || self.wheel.iter().any(WheelPulse::is_busy)
-            || self.combos.iter().any(Combos::is_busy)
+            || self.mappers.iter().any(Mapper::is_busy)
         {
             TICK
         } else if self.is_preview_old() || pads().any(Pad::is_behind) {
@@ -167,18 +166,16 @@ impl Engine {
             Input::Wheel(direction) => wheel[direction as usize],
             input => self.held.contains(&input),
         };
-        for ((player, pad), combos) in self
+        for ((player, pad), mapper) in self
             .players
             .iter()
             .zip(&mut self.pads)
-            .zip(&mut self.combos)
+            .zip(&mut self.mappers)
         {
             if let (Some(player), Some(pad)) = (player, pad) {
-                combos.update(player, is_held, time);
-                let is_on = |control| combos.is_on(player, control);
-                pad.send(evaluate(player, is_on, self.mouse))?;
+                pad.send(mapper.update(player, is_held, self.mouse, time))?;
             } else {
-                *combos = Combos::default();
+                *mapper = Mapper::default();
             }
         }
 
