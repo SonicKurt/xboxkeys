@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use xboxkeys_core::PLAYERS;
+use xboxkeys_core::combo::Combo;
 use xboxkeys_core::input::{ESCAPE, Input};
 
 use crate::engine::{Engine, Event, Players, Preview, Slots, StopReason, Watcher};
@@ -234,21 +235,23 @@ impl Emulator {
         }
     }
 
-    /// Waits for the next key or mouse button and hides it from everything else. Gives nothing
-    /// after Esc, after `timeout`, or when the recording is cancelled.
-    pub fn record(&self, timeout: Duration) -> windows::core::Result<Option<Input>> {
+    /// Waits for the next keys or mouse buttons that are pressed together, and hides them from
+    /// everything else. Gives nothing after Esc, after `timeout`, or when the recording is
+    /// cancelled.
+    pub fn record(&self, timeout: Duration) -> windows::core::Result<Option<Combo>> {
         let (sender, pressed) = mpsc::channel();
         let id = hooks::start_recording(sender)?;
-        let input = pressed.recv_timeout(timeout).ok();
-        if let Some(input) = input {
-            // Without the hooks, the release would reach the window and act as a click.
+        let combo: Option<Combo> = pressed.recv_timeout(timeout).ok();
+        if let Some(combo) = &combo {
+            // Without the hooks, the releases would reach the window and act as a click.
             let end = Instant::now() + Duration::from_secs(2);
-            while hooks::is_held(input) && Instant::now() < end {
+            let is_held = || combo.inputs().iter().any(|input| hooks::is_held(*input));
+            while is_held() && Instant::now() < end {
                 thread::sleep(Duration::from_millis(5));
             }
         }
         hooks::stop_recording(Some(id));
-        Ok(input.filter(|input| *input != ESCAPE))
+        Ok(combo.filter(|combo| !combo.inputs().contains(&ESCAPE)))
     }
 
     pub fn cancel_recording(&self) {

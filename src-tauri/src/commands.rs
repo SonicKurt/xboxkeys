@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
-use xboxkeys_core::input::Input;
+use xboxkeys_core::combo::Combo;
 use xboxkeys_core::platform::{Platform, Running, SteamId};
 use xboxkeys_core::profile::{Bindings, Preset, Profile};
 use xboxkeys_core::steam::SteamGame;
@@ -180,7 +180,7 @@ pub async fn stop(app: AppHandle) -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn record_input(app: AppHandle) -> Result<Option<Input>> {
+pub async fn record_input(app: AppHandle) -> Result<Option<Combo>> {
     in_background(app, |app| app.emulator.record(RECORDING))
         .await?
         .map_err(text)

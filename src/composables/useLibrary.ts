@@ -3,6 +3,7 @@ import { computed, ref, toRaw } from "vue";
 import { toast } from "vue-sonner";
 import {
   ipc,
+  type Combo,
   type Input,
   type Library,
   type Loaded,
@@ -160,6 +161,8 @@ async function loadPreset(id: string, preset: Preset) {
 }
 
 const inputName = (input: Input) => inputNames.value[input] ?? input;
+const inputsOf = (combo: Combo): Input[] => combo.split("+");
+const comboName = (combo: Combo) => inputsOf(combo).map(inputName).join(" + ");
 
 export function useLibrary() {
   return {
@@ -185,5 +188,7 @@ export function useLibrary() {
     deleteProfile,
     loadPreset,
     inputName,
+    inputsOf,
+    comboName,
   };
 }

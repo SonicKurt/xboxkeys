@@ -114,7 +114,7 @@ impl From<Input> for String {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
 #[error("\"{0}\" is not a known key or mouse input")]
 pub struct UnknownInput(String);
 

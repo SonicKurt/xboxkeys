@@ -16,6 +16,7 @@ use windows::Win32::System::Threading::{
     SetThreadPriority, THREAD_PRIORITY_HIGHEST,
 };
 use xboxkeys_core::PLAYERS;
+use xboxkeys_core::combo::Combos;
 use xboxkeys_core::input::{Input, WheelDirection};
 use xboxkeys_core::mapper::{MouseSpeed, PadState, evaluate};
 use xboxkeys_core::profile::{MouseStick, Profile};
@@ -58,6 +59,7 @@ pub struct Engine {
     players: Players,
     pads: [Option<Pad>; PLAYERS],
     held: HashSet<Input>,
+    combos: [Combos; PLAYERS],
     wheel: [WheelPulse; 4],
     mouse: MouseSpeed,
     began: Instant,
@@ -78,6 +80,7 @@ impl Engine {
             players: Default::default(),
             pads: Default::default(),
             held: HashSet::new(),
+            combos: Default::default(),
             wheel: Default::default(),
             mouse: MouseSpeed::default(),
             began: now,
@@ -138,7 +141,10 @@ impl Engine {
 
     fn next_wait(&self) -> Duration {
         let pads = || self.pads.iter().flatten();
-        if self.uses_mouse() || self.wheel.iter().any(WheelPulse::is_busy) {
+        if self.uses_mouse()
+            || self.wheel.iter().any(WheelPulse::is_busy)
+            || self.combos.iter().any(Combos::is_busy)
+        {
             TICK
         } else if self.is_preview_old() || pads().any(Pad::is_behind) {
             PREVIEW
@@ -161,9 +167,18 @@ impl Engine {
             Input::Wheel(direction) => wheel[direction as usize],
             input => self.held.contains(&input),
         };
-        for (player, pad) in self.players.iter().zip(&mut self.pads) {
+        for ((player, pad), combos) in self
+            .players
+            .iter()
+            .zip(&mut self.pads)
+            .zip(&mut self.combos)
+        {
             if let (Some(player), Some(pad)) = (player, pad) {
-                pad.send(evaluate(player, is_held, self.mouse))?;
+                combos.update(player, is_held, time);
+                let is_on = |control| combos.is_on(player, control);
+                pad.send(evaluate(player, is_on, self.mouse))?;
+            } else {
+                *combos = Combos::default();
             }
         }
 

@@ -5,7 +5,10 @@ import type { Control } from "./controls";
 
 /** A key or mouse input, such as `key:30` or `mouse:left`. */
 export type Input = string;
-export type Bindings = Partial<Record<Control, Input[]>>;
+/** One input, or several that must be held together, such as `key:30+key:31`. */
+export type Combo = string;
+/** Any one of its combinations presses a control. */
+export type Bindings = Partial<Record<Control, Combo[]>>;
 export type MouseStick = "none" | "left" | "right";
 export type Preset = "wasd" | "numpad";
 
@@ -138,7 +141,7 @@ export const ipc = {
     invoke<boolean>("set_start_with_windows", { enabled }),
   start: () => invoke<void>("start"),
   stop: () => invoke<void>("stop"),
-  recordInput: () => invoke<Input | null>("record_input"),
+  recordInput: () => invoke<Combo | null>("record_input"),
   cancelRecording: () => invoke<void>("cancel_recording"),
   driverStatus: () => invoke<DriverStatus>("driver_status"),
   installDriver: () => invoke<DriverOutcome>("install_driver"),

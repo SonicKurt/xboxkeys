@@ -28,18 +28,39 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_XBUTTONUP, WindowFromPoint,
 };
 use windows::core::Result;
+use xboxkeys_core::combo::{Combo, Recorder};
 use xboxkeys_core::gate::Gate;
 use xboxkeys_core::input::{EXTENDED, Input, MouseButton, WheelDirection, known_keys};
 
 use crate::engine::{Event, StopReason};
 use crate::mouse::{self, MovementWindow};
 
+struct Recording {
+    id: u64,
+    recorder: Recorder,
+    result: Sender<Combo>,
+}
+
 #[derive(Default)]
 struct State {
     gate: Gate,
     engine: Option<Sender<Event>>,
-    recorder: Option<(u64, Sender<Input>)>,
+    recording: Option<Recording>,
     recordings: u64,
+}
+
+impl State {
+    /// Passes an input to the recording, and ends that once it is complete.
+    fn record(&mut self, listen: impl FnOnce(&mut Recorder) -> Option<Combo>) {
+        if let Some(Recording {
+            recorder, result, ..
+        }) = &mut self.recording
+            && let Some(combo) = listen(recorder)
+        {
+            let _ = result.send(combo);
+            self.recording = None;
+        }
+    }
 }
 
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(Mutex::default);
@@ -90,13 +111,17 @@ pub fn reconfigure(event: Event, mapped: HashSet<Input>, blocking: bool) {
     }
 }
 
-/// Hides the next press and sends it to `recorder` instead. Ends an earlier recording.
-pub fn start_recording(recorder: Sender<Input>) -> Result<u64> {
+/// Hides what is pressed next, and sends it to `result` instead. Ends an earlier recording.
+pub fn start_recording(result: Sender<Combo>) -> Result<u64> {
     let id = {
         let mut state = lock(&STATE);
         state.recordings += 1;
         let id = state.recordings;
-        state.recorder = Some((id, recorder));
+        state.recording = Some(Recording {
+            id,
+            recorder: Recorder::default(),
+            result,
+        });
         id
     };
     install().inspect_err(|_| stop_recording(Some(id)))?;
@@ -107,8 +132,8 @@ pub fn start_recording(recorder: Sender<Input>) -> Result<u64> {
 pub fn stop_recording(id: Option<u64>) {
     {
         let mut state = lock(&STATE);
-        if id.is_none() || state.recorder.as_ref().map(|(running, _)| *running) == id {
-            state.recorder = None;
+        if id.is_none() || state.recording.as_ref().map(|it| it.id) == id {
+            state.recording = None;
         }
     }
     remove_if_unused();
@@ -141,7 +166,7 @@ fn remove_if_unused() {
     let mut thread = lock(&THREAD);
     {
         let state = lock(&STATE);
-        if state.engine.is_some() || state.recorder.is_some() {
+        if state.engine.is_some() || state.recording.is_some() {
             return;
         }
     }
@@ -264,13 +289,13 @@ fn on_mouse_event(message: u32, event: &MSLLHOOKSTRUCT) -> bool {
 
 fn on_input(input: Input, pressed: bool, ours: impl Fn() -> bool) -> bool {
     let mut state = lock(&STATE);
-    if pressed
-        && !state.gate.is_held(input)
-        && let Some((_, recorder)) = state.recorder.take()
-    {
+    if pressed && !state.gate.is_held(input) && state.recording.is_some() {
         state.gate.hide(input);
-        let _ = recorder.send(input);
+        state.record(|recorder| recorder.press(input));
         return true;
+    }
+    if !pressed {
+        state.record(|recorder| recorder.release(input));
     }
     let verdict = if pressed {
         state.gate.press(input, ours())
@@ -290,8 +315,8 @@ fn on_input(input: Input, pressed: bool, ours: impl Fn() -> bool) -> bool {
 fn on_wheel(direction: WheelDirection, amount: i32, at: POINT) -> bool {
     let input = Input::Wheel(direction);
     let mut state = lock(&STATE);
-    if let Some((_, recorder)) = state.recorder.take() {
-        let _ = recorder.send(input);
+    if state.recording.is_some() {
+        state.record(|recorder| recorder.press(input));
         return true;
     }
     if let Some(engine) = &state.engine {

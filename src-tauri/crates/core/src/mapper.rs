@@ -1,10 +1,9 @@
-//! Turns held keys and mouse movement into the state of a controller.
+//! Turns pressed controls and mouse movement into the state of a controller.
 
 use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::input::Input;
 use crate::profile::{Control, MouseStick, Profile};
 
 /// The buttons of XInput, one bit each.
@@ -93,13 +92,7 @@ impl MouseSpeed {
     }
 }
 
-pub fn evaluate(profile: &Profile, is_held: impl Fn(Input) -> bool, mouse: MouseSpeed) -> PadState {
-    let on = |control: Control| {
-        profile
-            .bindings
-            .get(&control)
-            .is_some_and(|inputs| inputs.iter().any(|input| is_held(*input)))
-    };
+pub fn evaluate(profile: &Profile, on: impl Fn(Control) -> bool, mouse: MouseSpeed) -> PadState {
     let tuning = &profile.tuning;
 
     let buttons = BUTTONS
@@ -191,18 +184,26 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
+    use crate::combo::Combos;
+    use crate::input::Input;
     use crate::profile::{Bindings, Preset};
 
     const TICK: Duration = Duration::from_millis(4);
     const FULL: i16 = i16::MAX;
 
     fn key(profile: &Profile, control: Control) -> Input {
-        profile.bindings[&control][0]
+        profile.bindings[&control][0].inputs()[0]
+    }
+
+    fn hold(profile: &Profile, is_held: impl Fn(Input) -> bool, mouse: MouseSpeed) -> PadState {
+        let mut combos = Combos::default();
+        combos.update(profile, is_held, Duration::ZERO);
+        evaluate(profile, |control| combos.is_on(profile, control), mouse)
     }
 
     fn press(profile: &Profile, controls: &[Control]) -> PadState {
         let held: HashSet<Input> = controls.iter().map(|c| key(profile, *c)).collect();
-        evaluate(
+        hold(
             profile,
             |input| held.contains(&input),
             MouseSpeed::default(),
@@ -213,7 +214,7 @@ mod tests {
         let mut profile = Profile::new("Test", Preset::Wasd.bindings());
         profile
             .bindings
-            .insert(Control::Limiter, vec![Input::Key(0x3A)]);
+            .insert(Control::Limiter, vec![Input::Key(0x3A).into()]);
         profile
     }
 
@@ -226,7 +227,9 @@ mod tests {
     fn every_button_sets_only_its_own_bit() {
         let mut profile = Profile::new("Test", Bindings::new());
         for (code, (control, _)) in (1..).zip(BUTTONS) {
-            profile.bindings.insert(control, vec![Input::Key(code)]);
+            profile
+                .bindings
+                .insert(control, vec![Input::Key(code).into()]);
         }
         for (control, bit) in BUTTONS {
             assert_eq!(
@@ -243,8 +246,9 @@ mod tests {
     fn any_of_several_keys_works() {
         let mut profile = wasd();
         let extra: Input = "mouse:left".parse().unwrap();
-        profile.bindings.get_mut(&Control::A).unwrap().push(extra);
-        let state = evaluate(&profile, |input| input == extra, MouseSpeed::default());
+        let a = profile.bindings.get_mut(&Control::A).unwrap();
+        a.push(extra.into());
+        let state = hold(&profile, |input| input == extra, MouseSpeed::default());
         assert_eq!(state.buttons, 0x1000);
     }
 
@@ -299,7 +303,7 @@ mod tests {
         let (one, two) = (wasd(), Profile::new("Other", Preset::Wasd.bindings()));
         let shared = key(&one, Control::A);
         for profile in [&one, &two] {
-            let state = evaluate(profile, |input| input == shared, MouseSpeed::default());
+            let state = hold(profile, |input| input == shared, MouseSpeed::default());
             assert_eq!(state.buttons, 0x1000);
         }
     }

@@ -24,7 +24,7 @@ import { playerDots, playerList } from "@/lib/players";
 const props = defineProps<{ index: number }>();
 
 const router = useRouter();
-const { profiles, players, profileOf, platformName, editProfile, setPlayer, loadPreset } = useLibrary();
+const { profiles, players, profileOf, platformName, inputsOf, editProfile, setPlayer, loadPreset } = useLibrary();
 const { status, pads } = useEmulation();
 const { cancel } = useRecorder();
 const { open } = useProfileDialogs();
@@ -44,7 +44,8 @@ const usedBy = computed(() => {
   for (const index of others.value) {
     // A notice above the keys already tells about these.
     if (sameProfile.value.includes(index)) continue;
-    for (const input of new Set(Object.values(profileOf(index)?.bindings ?? {}).flat())) {
+    const combos = Object.values(profileOf(index)?.bindings ?? {}).flat();
+    for (const input of new Set(combos.flatMap(inputsOf))) {
       users.set(input, [...(users.get(input) ?? []), index]);
     }
   }
@@ -129,8 +130,8 @@ onBeforeUnmount(cancel);
 
   <div class="flex items-center justify-between gap-4">
     <p class="text-muted-foreground text-sm">
-      Click a button, then press a key or mouse button. Esc cancels, Shift+click adds a second key, and
-      right-click clears.
+      Click a button, then press a key or mouse button, or several together. Esc cancels, Shift+click adds a second
+      choice, and right-click clears.
     </p>
     <div class="flex shrink-0 gap-2">
       <DropdownMenu>

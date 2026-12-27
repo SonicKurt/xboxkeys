@@ -1,9 +1,9 @@
-// Waits for the key or mouse button that a control should get.
+// Waits for the keys or mouse buttons that a control should get.
 import { useIntervalFn } from "@vueuse/core";
 import { ref } from "vue";
 import { toast } from "vue-sonner";
 import type { Control } from "@/lib/controls";
-import { ipc, type Input } from "@/lib/ipc";
+import { ipc, type Combo } from "@/lib/ipc";
 
 /** The same as in src-tauri/src/commands.rs. */
 const seconds = 5;
@@ -13,22 +13,22 @@ const secondsLeft = ref(0);
 const countdown = useIntervalFn(() => secondsLeft.value--, 1000, { immediate: false });
 let session = 0;
 
-async function record(control: Control, onInput: (input: Input) => void) {
+async function record(control: Control, onCombo: (combo: Combo) => void) {
   const own = ++session;
   recording.value = control;
   secondsLeft.value = seconds;
   countdown.pause();
   countdown.resume();
-  let input: Input | null = null;
+  let combo: Combo | null = null;
   try {
-    input = await ipc.recordInput();
+    combo = await ipc.recordInput();
   } catch (error) {
     toast.error(String(error));
   }
   // Another recording took over, or the page is gone.
   if (own !== session) return;
   end();
-  if (input) onInput(input);
+  if (combo) onCombo(combo);
 }
 
 function end() {

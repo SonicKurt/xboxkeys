@@ -644,7 +644,8 @@ mod tests {
         let mut store = open(&folder);
         let id = store.create("  Racing ", None).unwrap();
         let mut profile = store.find(id).unwrap().clone();
-        profile.bindings.insert(Control::A, vec![Input::Key(0x39)]);
+        let a = vec![Input::Key(0x39).into()];
+        profile.bindings.insert(Control::A, a);
         profile.tuning.limiter_range = 30;
         store.update(profile.clone()).unwrap();
         store.rename(id, "Karts").unwrap();

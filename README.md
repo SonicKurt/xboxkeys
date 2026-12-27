@@ -39,6 +39,7 @@ controllers, so this also works for games that support only controllers, and for
 - **Profiles** that you can create, rename, duplicate and delete, and use for any player.
 - **Key blocking.** A mapped key acts only as a controller button, and the game does not also see the key. All other
   keys work normally. You can turn this off.
+- **Combinations.** Two or more keys together can press another button, for example when a joystick has too few.
 - **Mouse support.** Map the mouse buttons and the wheel, or let mouse movement control a stick.
 - **Fine tuning** of stick range, trigger range, mouse sensitivity and deadzone. A limiter key pushes the sticks only
   part of the way, for example to walk.
@@ -125,6 +126,7 @@ The result must be:
 | To do this                           | Do this                                         |
 | ------------------------------------ | ----------------------------------------------- |
 | Cancel                               | Press <kbd>Esc</kbd>                            |
+| Use several keys together            | Click the button, press them together, and let go |
 | Add a second key for the same button | <kbd>Shift</kbd>+click the button               |
 | Clear a button                       | Right-click it                                  |
 | Move a stick with the mouse          | Choose the stick under **Mouse movement**       |
@@ -133,6 +135,18 @@ The result must be:
 <kbd>Esc</kbd> cancels, so it cannot be mapped.
 
 If two enabled players use the same key, a warning sign shows it. This is allowed, and one press then works for both.
+
+### Combinations
+
+With too few buttons, for example on a six-button joystick, let two of them together press a third one. Click **LB**,
+press the two buttons at the same time, and let go. The buttons must reach Windows as keys or mouse buttons.
+
+- While you hold the combination, only **LB** is pressed. The two buttons do nothing on their own.
+- Press them at the same moment. If the second one comes more than 0.04 seconds later, the game sees the first one for a
+  short time.
+- Buttons that are part of a combination act 0.04 seconds later on their own, because xboxkeys waits for the other one.
+  Choose buttons that do not need to be quick. All other buttons are as fast as before.
+- Three or more also work. The largest combination that you hold wins.
 
 ### Ready-made keys
 
@@ -390,18 +404,20 @@ The automatic checks do not cover the hooks, the driver or the tray. Test these 
 2. Enable four players and click **Start**. `joy.cpl` lists four controllers.
 3. Type in Notepad. Mapped keys do nothing there, and other keys work. Turn **Block keys** off, and all keys type.
 4. Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd>. The controllers disappear.
-5. Set mouse movement to the right stick, start, and move the mouse. The drawing follows.
-6. Close the window. The tray icon stays, and the controllers stay on.
-7. Run each command line option, with the app open and with it closed.
-8. Turn on **Start with Windows** and **Open in the system tray**, and sign in again.
-9. Under **Platforms**, add an emulator from the list, and a custom platform with **Choose file**. Close the window.
-   Open each program, and `joy.cpl` lists the controllers. Close it, and they disappear after a few seconds.
-10. Turn on **Steam** and open a game. The page shows its name, and the controllers work. Press
+5. Click **LB** on the **Players** page, and press two mapped keys together. Start, and hold both. The drawing shows only
+   LB. Tap each key on its own, and it still works.
+6. Set mouse movement to the right stick, start, and move the mouse. The drawing follows.
+7. Close the window. The tray icon stays, and the controllers stay on.
+8. Run each command line option, with the app open and with it closed.
+9. Turn on **Start with Windows** and **Open in the system tray**, and sign in again.
+10. Under **Platforms**, add an emulator from the list, and a custom platform with **Choose file**. Close the window.
+    Open each program, and `joy.cpl` lists the controllers. Close it, and they disappear after a few seconds.
+11. Turn on **Steam** and open a game. The page shows its name, and the controllers work. Press
     <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd>, and they stay off until you open the game again. Do the same with
     an emulator. Close it and open it again as fast as you can, and the controllers are back.
-11. Switch that game off in the list and open it. The keyboard works normally.
-12. Install the new version over the last one. The profiles and settings are still there.
-13. Uninstall the driver in **Settings**. It says **Not installed**.
+12. Switch that game off in the list and open it. The keyboard works normally.
+13. Install the new version over the last one. The profiles and settings are still there.
+14. Uninstall the driver in **Settings**. It says **Not installed**.
 
 ## Credits and licenses
 

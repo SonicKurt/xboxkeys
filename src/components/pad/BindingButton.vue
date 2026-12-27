@@ -12,15 +12,15 @@ import { padKey } from "./context";
 const props = defineProps<{ control: Control }>();
 
 const { profile, state, usedBy } = inject(padKey)!;
-const { editProfile, inputName } = useLibrary();
+const { editProfile, inputName, inputsOf, comboName } = useLibrary();
 const { recording, secondsLeft, record } = useRecorder();
 
-const inputs = computed(() => profile.value.bindings[props.control] ?? []);
+const combos = computed(() => profile.value.bindings[props.control] ?? []);
 const isRecording = computed(() => recording.value === props.control);
 const active = computed(() => isActive(props.control, state.value));
-const text = computed(() => inputs.value.map(inputName).join(" or ") || "Not set");
+const text = computed(() => combos.value.map(comboName).join(" or ") || "Not set");
 const conflicts = computed(() =>
-  inputs.value.flatMap((input) => {
+  [...new Set(combos.value.flatMap(inputsOf))].flatMap((input) => {
     const players = usedBy.value.get(input);
     return players ? [`${playerList(players)} also uses ${inputName(input)}.`] : [];
   }),
@@ -29,16 +29,16 @@ const conflicts = computed(() =>
 function start(event: MouseEvent) {
   const { id } = profile.value;
   const add = event.shiftKey;
-  void record(props.control, (input) =>
+  void record(props.control, (combo) =>
     editProfile(id, ({ bindings }) => {
-      const others = add ? (bindings[props.control] ?? []).filter((other) => other !== input) : [];
-      bindings[props.control] = [...others, input];
+      const others = add ? (bindings[props.control] ?? []).filter((other) => other !== combo) : [];
+      bindings[props.control] = [...others, combo];
     }),
   );
 }
 
 function clear() {
-  if (inputs.value.length === 0) return;
+  if (combos.value.length === 0) return;
   editProfile(profile.value.id, ({ bindings }) => delete bindings[props.control]);
 }
 </script>
@@ -59,7 +59,7 @@ function clear() {
       <span
         :class="cn(
           'w-full truncate text-center text-sm leading-5 font-medium',
-          inputs.length === 0 && !isRecording && 'text-muted-foreground font-normal',
+          combos.length === 0 && !isRecording && 'text-muted-foreground font-normal',
           isRecording && 'text-primary tabular-nums',
         )"
         :title="isRecording ? undefined : text"

@@ -1,6 +1,7 @@
 //! The parts of xboxkeys that do not depend on Windows.
 
 pub mod auto;
+pub mod combo;
 pub mod gate;
 pub mod input;
 pub mod launch;

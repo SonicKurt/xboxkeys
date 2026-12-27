@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::combo::Combo;
 use crate::input::{EXTENDED, Input};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -93,7 +94,8 @@ impl Tuning {
     }
 }
 
-pub type Bindings = BTreeMap<Control, Vec<Input>>;
+/// Any one of its combinations presses a control.
+pub type Bindings = BTreeMap<Control, Vec<Combo>>;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -117,21 +119,22 @@ impl Profile {
     }
 
     pub fn inputs(&self) -> impl Iterator<Item = Input> {
-        self.bindings.values().flatten().copied()
+        let combos = self.bindings.values().flatten();
+        combos.flat_map(|combo| combo.inputs().iter().copied())
     }
 
     /// Repairs values that the app itself would never write.
     pub fn normalize(&mut self) {
         self.tuning.clamp();
-        for inputs in self.bindings.values_mut() {
-            let mut seen = Vec::with_capacity(inputs.len());
-            inputs.retain(|input| {
-                let new = !seen.contains(input);
-                seen.push(*input);
+        for combos in self.bindings.values_mut() {
+            let mut seen = Vec::with_capacity(combos.len());
+            combos.retain(|combo| {
+                let new = !seen.contains(combo);
+                seen.push(combo.clone());
                 new
             });
         }
-        self.bindings.retain(|_, inputs| !inputs.is_empty());
+        self.bindings.retain(|_, combos| !combos.is_empty());
     }
 }
 
@@ -203,7 +206,7 @@ impl Preset {
             ],
         };
         keys.iter()
-            .map(|&(control, code)| (control, vec![Input::Key(code)]))
+            .map(|&(control, code)| (control, vec![Input::Key(code).into()]))
             .collect()
     }
 }
@@ -219,7 +222,7 @@ mod tests {
     fn presets_never_share_a_key() {
         let mut seen = HashSet::new();
         for preset in [Preset::Wasd, Preset::Numpad] {
-            for input in preset.bindings().into_values().flatten() {
+            for input in Profile::new("Test", preset.bindings()).inputs() {
                 assert!(seen.insert(input), "{} is used twice", input.name());
                 let Input::Key(code) = input else {
                     panic!("only keys expected")
@@ -235,8 +238,12 @@ mod tests {
         profile
             .bindings
             .insert(Control::DpadUp, vec!["wheel:up".parse().unwrap()]);
+        profile
+            .bindings
+            .insert(Control::A, vec!["key:3+key:2".parse().unwrap()]);
         let json = serde_json::to_value(&profile).unwrap();
         assert_eq!(json["bindings"]["dpadUp"][0], "wheel:up");
+        assert_eq!(json["bindings"]["a"][0], "key:2+key:3");
         assert_eq!(json["tuning"]["mouseStick"], "none");
         assert_eq!(serde_json::from_value::<Profile>(json).unwrap(), profile);
     }
@@ -249,7 +256,7 @@ mod tests {
         profile.tuning.mouse_deadzone = 100;
         profile.bindings.insert(
             Control::A,
-            vec![Input::Key(1), Input::Key(2), Input::Key(1)],
+            [1, 2, 1].map(|code| Input::Key(code).into()).to_vec(),
         );
         profile.bindings.insert(Control::B, vec![]);
         profile.normalize();
@@ -258,7 +265,7 @@ mod tests {
         assert_eq!(profile.tuning.mouse_deadzone, 90);
         assert_eq!(
             profile.bindings[&Control::A],
-            [Input::Key(1), Input::Key(2)]
+            [1, 2].map(|code| Input::Key(code).into())
         );
         assert!(!profile.bindings.contains_key(&Control::B));
     }
