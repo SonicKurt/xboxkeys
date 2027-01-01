@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.5.0](https://github.com/SonicKurt/xboxkeys/compare/v0.4.0...v0.5.0) (2027-01-01)
+
+### Features
+
+* show notifications over the game ([632f116](https://github.com/SonicKurt/xboxkeys/commit/632f116f79b0f2940d7029f15bd3b179802c3a05))
+
 ## [0.4.0](https://github.com/SonicKurt/xboxkeys/compare/v0.3.1...v0.4.0) (2026-12-27)
 
 ### Features
