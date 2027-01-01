@@ -75,6 +75,18 @@ const commands = computed(() =>
   </Card>
 
   <Card>
+    <CardHeader><CardTitle>Notifications</CardTitle></CardHeader>
+    <CardContent>
+      <SettingRow
+        label="Show notifications over games"
+        hint="Shows for a few seconds when the controllers turn on or off, or when a player switches the left stick. A game in exclusive fullscreen hides them, so set it to borderless."
+        :model-value="options.notifications"
+        @update:model-value="setOptions({ notifications: $event })"
+      />
+    </CardContent>
+  </Card>
+
+  <Card>
     <CardHeader>
       <CardTitle>Scripts</CardTitle>
       <CardDescription>

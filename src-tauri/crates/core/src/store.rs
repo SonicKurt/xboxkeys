@@ -58,6 +58,8 @@ pub struct Options {
     pub start_hidden: bool,
     /// Closing the window leaves the app running in the tray.
     pub close_to_tray: bool,
+    /// Show on top of a game what happens to the controllers.
+    pub notifications: bool,
 }
 
 impl Default for Options {
@@ -66,6 +68,7 @@ impl Default for Options {
             block_keys: true,
             start_hidden: false,
             close_to_tray: true,
+            notifications: true,
         }
     }
 }
@@ -662,6 +665,7 @@ mod tests {
             block_keys: false,
             start_hidden: true,
             close_to_tray: false,
+            notifications: false,
         };
         store.set_options(options).unwrap();
         let xemu = store.library().settings.platforms.programs[0].clone();

@@ -42,6 +42,7 @@ export interface Options {
   blockKeys: boolean;
   startHidden: boolean;
   closeToTray: boolean;
+  notifications: boolean;
 }
 
 /** `steam`, or the id of a program platform. */

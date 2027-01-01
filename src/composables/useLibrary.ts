@@ -19,7 +19,7 @@ const library = ref<Library>({
   profiles: [],
   settings: {
     players: [],
-    options: { blockKeys: true, startHidden: false, closeToTray: true },
+    options: { blockKeys: true, startHidden: false, closeToTray: true, notifications: true },
     platforms: {
       steam: { enabled: false, players: [] },
       steamExceptions: [],

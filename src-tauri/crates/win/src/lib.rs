@@ -7,6 +7,7 @@ mod engine;
 mod hooks;
 mod mouse;
 mod names;
+mod overlay;
 mod pads;
 pub mod platforms;
 pub mod startup;
@@ -14,6 +15,7 @@ pub mod startup;
 pub use emulator::{Config, Emulator, Notice, Status};
 pub use engine::Preview;
 pub use names::input_names;
+pub use overlay::Overlay;
 
 /// Shows an error when there is no window that could.
 pub fn show_error(text: &str) {

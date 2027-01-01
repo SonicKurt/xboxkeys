@@ -45,6 +45,8 @@ controllers, so this also works for games that support only controllers, and for
   part of the way, for example to walk.
 - **Starts with your games.** The controllers can turn on by themselves when a Steam game or an emulator opens, and off
   when it closes. More than 30 emulators are ready to add, and you can add any other program.
+- **Notifications over the game.** They show when the controllers turn on or off, and when a player switches the left
+  stick.
 - **System tray.** The app can start with Windows, open without a window, and keep running when you close it.
 - **Command line options** to turn the controllers on and off from AutoHotkey, a shortcut or a batch file.
 - **Driver included.** Install and uninstall it on the settings page, without internet.
@@ -159,6 +161,7 @@ switch them to the D-pad and back during a game:
 
 - The game gets the stick or the D-pad, never both. xboxkeys cannot know which one a game needs, so you switch it.
 - Each player switches only their own controller. It starts as the left stick each time the controllers turn on.
+- A notification over the game shows what the stick is now.
 - Mouse movement on the left stick does not change.
 
 ### Ready-made keys
@@ -208,7 +211,8 @@ programs. One that you add is on at once.
 - It does not matter what opens the game, so this also works with frontends such as HyperSpin.
 - If you stop the controllers during a game, they stay off until you open the game again.
 - If you already turned the controllers on yourself, a game changes nothing, and they stay on when it closes.
-- If the controllers cannot start, no window covers your game. Click the tray icon to see the reason.
+- If the controllers cannot start, a notification shows the reason for a few seconds. The window does not open over your
+  game. Click the tray icon to read the reason again.
 
 Switch off the games that you play with keyboard and mouse. Otherwise the keys that you mapped, such as
 <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>, stop working as keys in them.
@@ -233,6 +237,7 @@ Two things to know about Steam:
 | **Open in the system tray**             | Off      | Opens without a window                                                                           |
 | **Keep running when I close the window** | On       | The app stays in the tray, and the controllers stay on                                           |
 | **Block mapped keys**                   | On       | Mapped keys act only as controller buttons. It never blocks keys while the xboxkeys window is active. |
+| **Show notifications over games**       | On       | Shows when the controllers turn on or off, and when a player switches the left stick             |
 | **Theme**                               | Windows  | Light, dark, or the same as Windows                                                              |
 
 Click the tray icon to open the window. Right-click it to start or stop the controllers, or to quit.
@@ -303,6 +308,11 @@ too.
 **Some keys do not work when several are held.**
 Many keyboards can report only a few keys at the same time, and four players reach that quickly. Try keys that are
 further apart, or a keyboard with "n-key rollover".
+
+**No notifications show over my game.**
+Set the game or the emulator to borderless or windowed. In exclusive fullscreen, a game has the screen for itself, and
+xboxkeys does not load anything into games to get around that. Also check **Show notifications over games** in
+**Settings**.
 
 **The joystick does nothing in a menu.**
 The menu may accept only the D-pad. See [Use the left stick as a D-pad](#use-the-left-stick-as-a-d-pad).
@@ -434,8 +444,14 @@ The automatic checks do not cover the hooks, the driver or the tray. Test these 
     <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd>, and they stay off until you open the game again. Do the same with
     an emulator. Close it and open it again as fast as you can, and the controllers are back.
 13. Switch that game off in the list and open it. The keyboard works normally.
-14. Install the new version over the last one. The profiles and settings are still there.
-15. Uninstall the driver in **Settings**. It says **Not installed**.
+14. Open a borderless game and an emulator, each with the app in the tray. **Controllers online** shows over them, also
+    when the game takes a while to open. Switch the left stick and back, and press
+    <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F12</kbd>. Each shows a notification, and the game keeps the focus. Clicks
+    go through the notification, and a mapped mouse button stays blocked there. Repeat this on a second monitor and with
+    150% scaling.
+15. Turn **Show notifications over games** off. Nothing shows.
+16. Install the new version over the last one. The profiles and settings are still there.
+17. Uninstall the driver in **Settings**. It says **Not installed**. Click **Start**, and a notification shows the reason.
 
 ## Credits and licenses
 

@@ -51,6 +51,8 @@ pub enum StopReason {
 pub trait Watcher {
     fn slots(&self, slots: Slots);
     fn preview(&self, preview: Preview);
+    /// A player switched the left stick to the D-pad, or back.
+    fn switched(&self, player: usize, is_dpad: bool);
 }
 
 pub struct Engine {
@@ -166,14 +168,19 @@ impl Engine {
             Input::Wheel(direction) => wheel[direction as usize],
             input => self.held.contains(&input),
         };
-        for ((player, pad), mapper) in self
+        for (index, ((player, pad), mapper)) in self
             .players
             .iter()
             .zip(&mut self.pads)
             .zip(&mut self.mappers)
+            .enumerate()
         {
             if let (Some(player), Some(pad)) = (player, pad) {
+                let was_dpad = mapper.stick_is_dpad();
                 pad.send(mapper.update(player, is_held, self.mouse, time))?;
+                if mapper.stick_is_dpad() != was_dpad {
+                    watcher.switched(index, !was_dpad);
+                }
             } else {
                 *mapper = Mapper::default();
             }

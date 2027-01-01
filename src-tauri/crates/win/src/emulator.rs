@@ -73,6 +73,11 @@ pub struct Status {
 pub enum Notice {
     Status(Status),
     Preview(Preview),
+    /// A player switched the left stick to the D-pad, or back.
+    Switched {
+        player: usize,
+        is_dpad: bool,
+    },
 }
 
 type Notify = Arc<dyn Fn(Notice) + Send + Sync>;
@@ -100,6 +105,10 @@ impl Watcher for Reporter {
 
     fn preview(&self, preview: Preview) {
         (self.notify)(Notice::Preview(preview));
+    }
+
+    fn switched(&self, player: usize, is_dpad: bool) {
+        (self.notify)(Notice::Switched { player, is_dpad });
     }
 }
 

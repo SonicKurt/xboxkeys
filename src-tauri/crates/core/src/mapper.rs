@@ -123,6 +123,11 @@ impl Mapper {
         evaluate(profile, on, self.stick_is_dpad, mouse)
     }
 
+    /// Whether the keys of the left stick press the D-pad now.
+    pub fn stick_is_dpad(&self) -> bool {
+        self.stick_is_dpad
+    }
+
     /// Whether `update` can give something else later, without another press or release.
     pub fn is_busy(&self) -> bool {
         self.combos.is_busy()
@@ -420,7 +425,9 @@ mod tests {
 
         let mut player = Player::new();
         assert_eq!(player.hold(&[LeftStickUp]).left_y, FULL);
+        assert!(!player.mapper.stick_is_dpad());
         player.switch();
+        assert!(player.mapper.stick_is_dpad());
         for (held, buttons) in [
             (vec![LeftStickUp], 0x0001),
             (vec![LeftStickDown], 0x0002),
@@ -436,6 +443,7 @@ mod tests {
         assert_eq!(player.hold(&[RightStickUp]).right_y, FULL);
 
         player.switch();
+        assert!(!player.mapper.stick_is_dpad());
         let state = player.hold(&[LeftStickUp]);
         assert_eq!((state.buttons, state.left_y), (0, FULL));
     }

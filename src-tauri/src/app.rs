@@ -6,11 +6,12 @@ use serde::Serialize;
 use tauri::{
     AppHandle, DeviceEventFilter, Emitter, Manager, RunEvent, WebviewWindowBuilder, WindowEvent,
 };
+use xboxkeys_core::announce::{Announcer, Message};
 use xboxkeys_core::auto::Controllers;
 use xboxkeys_core::launch::Launch;
 use xboxkeys_core::platform::{Platform, Running};
 use xboxkeys_core::store::Store;
-use xboxkeys_win::{Config, Emulator, Notice, Status};
+use xboxkeys_win::{Config, Emulator, Notice, Overlay, Status};
 
 use crate::{commands, tray, watch};
 
@@ -179,15 +180,38 @@ fn set_up(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let store = Store::open(app.path().app_config_dir()?)?;
     let start_hidden = store.library().settings.options.start_hidden;
     let handle = app.clone();
+    let announcer = Mutex::new(Announcer::default());
+    let overlay = Overlay::new();
+    let announce = move |app: &App, message: Message| {
+        if app.store().library().settings.options.notifications {
+            overlay.show(message);
+        }
+    };
     // This runs on the thread of the engine, so nothing in it may wait for the main thread.
     let emulator = Emulator::new(move |notice| match notice {
         Notice::Status(status) => {
             let app = handle.state::<App>();
             let status = app.with_platform(status);
             tray::show_status(&handle, &status, &app.store().library().settings.platforms);
+            // Also while notifications are off, or it would not know what is new later.
+            let message = lock(&announcer).status(
+                status.status.running,
+                &status.status.slots,
+                status.status.error.as_deref(),
+                status.platform.is_some(),
+            );
+            if let Some(message) = message {
+                announce(&app, message);
+            }
             let _ = handle.emit("status", status);
         }
         Notice::Preview(preview) => _ = handle.emit("preview", preview),
+        Notice::Switched { player, is_dpad } => {
+            announce(
+                &handle.state::<App>(),
+                Message::Switched { player, is_dpad },
+            );
+        }
     });
     app.manage(App {
         store: Mutex::new(store),
